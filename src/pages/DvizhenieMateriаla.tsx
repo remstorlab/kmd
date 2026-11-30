@@ -915,7 +915,25 @@ const blankCss = `
   .sign .row { flex: 1; }
 `;
 
+const mslTableHead = `<thead><tr>
+      <th style="width: 6%">Дата</th>
+      <th style="width: 11%">Наименование операции</th>
+      <th style="width: 8%">Вес до операции (кол-во)</th>
+      <th style="width: 8%">Вес после операции (кол-во)</th>
+      <th style="width: 9%">Пласт, стр, пфл, н/п, п/ф, отх., ост.</th>
+      <th style="width: 6%">Потери</th>
+      <th style="width: 10%">Исполнитель</th>
+      <th style="width: 9%">Примечание</th>
+      <th class="diag" style="width: 7%"><span class="tl">Кол-во изделий</span><span class="br">Кол-во предъявл.</span></th>
+      <th class="diag" style="width: 7%"><span class="tl">Кол-во годных</span><span class="br">Кол-во принятых</span></th>
+      <th style="width: 6%">Кол-во не-соотв.</th>
+      <th style="width: 7%" colspan="3">Штамп БТК, роспись</th>
+    </tr></thead>`;
+
 // Маршрутно-сопроводительный лист (Форма М-1, СМК-4.16-27)
+// Первый лист заполнен по операции; далее — MSL_EXTRA_PAGES листов продолжения с пустой таблицей для ручного заполнения,
+// на каждом сверху номер и дата МСЛ.
+const MSL_EXTRA_PAGES = 5;
 function mslHtml(o: Operation, spisano: number) {
   const vyd = opVydacha(o);
   const voz = opVozvrat(o);
@@ -936,8 +954,24 @@ function mslHtml(o: Operation, spisano: number) {
   // Пустые строки для следующих операций — заполняются вручную
   const blankRows = Array.from({ length: 6 }, () => `<tr>${"<td></td>".repeat(11)}<td colspan="3"></td></tr>`).join("");
 
+  // Листы продолжения: шапка с номером и датой МСЛ и пустая таблица операций
+  const emptyRows = Array.from({ length: 14 }, () => `<tr>${"<td></td>".repeat(11)}<td colspan="3"></td></tr>`).join("");
+  const extraPages = Array.from({ length: MSL_EXTRA_PAGES }, (_, i) => `
+  <div class="page-next" style="position: relative">
+    <div class="stamp">Форма М-1<br><span class="box">СМК-4.16-27</span><br>Лист №${i + 2}</div>
+    <div class="row" style="margin-top: 34px; padding-right: 130px">
+      <b>Маршрутно-сопроводительный лист №</b>${fld(o.document)}
+      <span>от</span>${fld(`${d} ${m}`)}<span>${fld(y, "w0")} г</span>
+    </div>
+    <div style="margin-top: 6px; font-size: 11px">Продолжение</div>
+    <table style="margin-top: 6px">
+      ${mslTableHead}
+      <tbody>${emptyRows}</tbody>
+    </table>
+  </div>`).join("");
+
   return `<!doctype html><html><head><meta charset="utf-8"><title>МСЛ_${esc(o.document)}</title>
-  <style>@page { size: A4 landscape; margin: 10mm; } ${blankCss}</style></head><body style="position: relative">
+  <style>@page { size: A4 landscape; margin: 10mm; } ${blankCss} .page-next { page-break-before: always; }</style></head><body style="position: relative">
   <div class="stamp">Форма М-1<br><span class="box">СМК-4.16-27</span><br>Лист №1</div>
   <div class="row" style="margin-top: 34px; padding-right: 130px">
     <b>Маршрутно-сопроводительный лист №</b>${fld(o.document)}
@@ -958,20 +992,7 @@ function mslHtml(o: Operation, spisano: number) {
   <div class="row">${fld("")}</div>
 
   <table style="margin-top: 6px">
-    <thead><tr>
-      <th style="width: 6%">Дата</th>
-      <th style="width: 11%">Наименование операции</th>
-      <th style="width: 8%">Вес до операции (кол-во)</th>
-      <th style="width: 8%">Вес после операции (кол-во)</th>
-      <th style="width: 9%">Пласт, стр, пфл, н/п, п/ф, отх., ост.</th>
-      <th style="width: 6%">Потери</th>
-      <th style="width: 10%">Исполнитель</th>
-      <th style="width: 9%">Примечание</th>
-      <th class="diag" style="width: 7%"><span class="tl">Кол-во изделий</span><span class="br">Кол-во предъявл.</span></th>
-      <th class="diag" style="width: 7%"><span class="tl">Кол-во годных</span><span class="br">Кол-во принятых</span></th>
-      <th style="width: 6%">Кол-во не-соотв.</th>
-      <th style="width: 7%" colspan="3">Штамп БТК, роспись</th>
-    </tr></thead>
+    ${mslTableHead}
     <tbody>
       <tr>
         <td class="c">${esc(o.date)}</td>
@@ -990,6 +1011,7 @@ function mslHtml(o: Operation, spisano: number) {
       ${blankRows}
     </tbody>
   </table>
+  ${extraPages}
   </body></html>`;
 }
 
@@ -1078,7 +1100,7 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
     "Выдача",
   );
   const [vid, setVid] = useState<string>(op?.vid || "Плавка");
-  const [type, setType] = useState<string>(op?.type || "Выдача");
+  const [type, setType] = useState<string>(op?.type || "Выдача-Возврат");
   const [description, setDescription] = useState(op?.description ?? "");
   const [info, setInfo] = useState(op?.info ?? "");
   const [vydacha, setVydacha] = useState<OperPosition[]>(() => (op ? opVydacha(op) : []));
