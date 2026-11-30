@@ -3,10 +3,10 @@ import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { matchPage, pagePath, LOGIN_PATH } from "../router";
 import {
   GPItem, DMItem, SkladDoc, Operation, ShihtovayaKarta, PrikazPlavka,
-  Podotchetnik, AppUser, Role, LogEntry, SecurityPolicy, StorageLocation, ChemElement, MaterialCode, StatusDict, MassTolerance, AlloyGrade,
+  Podotchetnik, AppUser, Role, LogEntry, SecurityPolicy, StorageLocation, ChemElement, MaterialCode, StatusDict, AlloyGrade,
   initialGPItems, initialDMItems, initialSkladDocs, initialVydachaDocs,
   initialOperations, initialShihtovyeKarty, initialPrikazy, initialPodotchetniki,
-  initialUsers, initialRoles, initialLogs, initialSecurityPolicy, initialStorageLocations, initialChemElements, initialMaterialCodes, setOborotLimits, initialStatusDicts, initialMassTolerances, initialAlloyGrades,
+  initialUsers, initialRoles, initialLogs, initialSecurityPolicy, initialStorageLocations, initialChemElements, initialMaterialCodes, setOborotLimits, initialStatusDicts, initialAlloyGrades,
 } from "../data/mock";
 
 export type Page =
@@ -230,8 +230,6 @@ interface AppCtx {
   setChemElements: React.Dispatch<React.SetStateAction<ChemElement[]>>;
   statusDicts: StatusDict[];
   setStatusDicts: React.Dispatch<React.SetStateAction<StatusDict[]>>;
-  massTolerances: MassTolerance[];
-  setMassTolerances: React.Dispatch<React.SetStateAction<MassTolerance[]>>;
   alloyGrades: AlloyGrade[];
   setAlloyGrades: React.Dispatch<React.SetStateAction<AlloyGrade[]>>;
 }
@@ -347,7 +345,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Пределы оборота по кодам материала читают функции data/mock (oborotLimit): обновляем кэш до отрисовки потребителей
   setOborotLimits(materialCodes);
   const [statusDicts, setStatusDicts] = useState(initialStatusDicts);
-  const [massTolerances, setMassTolerances] = useState(initialMassTolerances);
   const [alloyGrades, setAlloyGrades] = useState(initialAlloyGrades);
 
   return (
@@ -373,7 +370,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       chemElements, setChemElements,
       materialCodes, setMaterialCodes,
       statusDicts, setStatusDicts,
-      massTolerances, setMassTolerances,
       alloyGrades, setAlloyGrades,
     }}>
       {children}

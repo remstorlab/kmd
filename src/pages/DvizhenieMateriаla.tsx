@@ -1349,7 +1349,6 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
   const vesSpisano = sumLosses(losses);
   const delta = +(vesVozvrat + vesSpisano - vesVydacha).toFixed(2);
   const deltaSign = delta >= 0 ? "+" : "−";
-  const inNorm = Math.abs(delta) <= 5;
 
 
   // Позиции требуются только во вкладках, доступных для типа операции
@@ -1357,9 +1356,7 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
     type !== "Возврат" && vydacha.length === 0 ? "Добавьте хотя бы одну позицию во вкладке «Выдача»"
       : type !== "Выдача" && vozvrat.length === 0 ? "Добавьте позиции во вкладке «Возврат»"
       : null;
-  // Дельта вне допуска не запрещает оформление — только требует подтверждения (только для «Выдача-Возврат»)
-  const [confirmOformit, setConfirmOformit] = useState(false);
-  const oformit = () => (inNorm || type === "Выдача" || type === "Возврат" ? save(true) : setConfirmOformit(true));
+  const oformit = () => save(true);
 
   // ── Возврат на склад при каждом сохранении ──
   // Позиции вкладки «Возврат» встают на склад «СДМ №2» («На складе», место хранения — из позиции) при каждом
@@ -1697,15 +1694,6 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
 
       {activeTab === "Итого" && (
         <>
-          <div className={`flex items-center justify-between rounded-lg px-4 py-3 mb-5 border ${inNorm ? "bg-green-50 border-green-200" : "bg-yellow-50 border-yellow-200"}`}>
-            <div className="flex items-center gap-2">
-              <span className={inNorm ? "text-green-600" : "text-yellow-600"}>{inNorm ? "✓" : "⚠"}</span>
-              <span className={`font-medium text-sm ${inNorm ? "text-green-800" : "text-yellow-800"}`}>
-                Дельта: {deltaSign}{fmt(Math.abs(delta))} г (допуск: ±5 г) {inNorm ? "— В норме!" : "— Превышение!"}
-              </span>
-            </div>
-          </div>
-
           <div className="border border-gray-200 rounded-xl overflow-hidden">
             <div className="bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-600 uppercase tracking-wide border-b border-gray-200">
               Операция — {vid}{description.trim() ? ` — ${description.trim()}` : ""}
@@ -1802,16 +1790,6 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
             setShowShihtaPick(false);
             show(`Приказ № ${p.number}: добавлены позиции ${karty.length} шихтовых карт (${rows.length} поз.)`);
           }}
-        />
-      )}
-      {confirmOformit && (
-        <ConfirmDialog
-          title="Превышение допустимой дельты"
-          message={`Разница между выданным и принятым весом ${deltaSign}${fmt(Math.abs(delta))} г превышает допуск ±5 г. Оформить операцию с такой разницей?`}
-          confirmLabel="Продолжить"
-          tone="primary"
-          onCancel={() => setConfirmOformit(false)}
-          onConfirm={() => { setConfirmOformit(false); save(true); }}
         />
       )}
       {toast && <Toast message={toast} onDone={clear} />}
