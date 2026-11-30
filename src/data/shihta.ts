@@ -255,7 +255,7 @@ export function impuritiesText(g: AlloyGrade | undefined, shown: string[], label
 // ── Оборот шихты ─────────────────────────────────────────────────────────────
 // Оборот ведётся для марки сплава с кодом материала OBOROT_CODE (СрМ 92,5). Оборот шихты — максимум оборотов
 // её материалов; материалы без оборота (аффинированное серебро, медь МО, лигатура) считаются как 0.
-export const isOborotGrade = (g: Pick<AlloyGrade, "materialCode"> | undefined) => g?.materialCode === OBOROT_CODE;
+export const isOborotGrade = (g: Pick<AlloyGrade, "materialCodes"> | undefined) => !!g?.materialCodes?.includes(OBOROT_CODE);
 export const oborotOfMaterial = (m: Pick<ShihtaMaterial, "oborot" | "kind" | "nomenkl">) => (kindOf(m) === "sklad" ? m.oborot ?? 0 : 0);
 
 export interface ShihtaOborot {

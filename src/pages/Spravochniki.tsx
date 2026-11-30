@@ -3,7 +3,7 @@ import { useLocation } from "react-router";
 import {
   PageHeader, Btn, Modal, EyeIcon, EditIcon, DeleteIcon, Badge, Toggle,
   useToast, Toast, useConfirm, ConfirmDialog,
-  Field, Input, Select, SortTh, useSort, SearchInput, Pagination, usePerPage, FillerRows, fillerCount, statusColorClass, usePaged,
+  Field, Input, Select, MultiSelect, SortTh, useSort, SearchInput, Pagination, usePerPage, FillerRows, fillerCount, statusColorClass, usePaged,
   CREATED_LABEL, CreatedCell, Created, createdSortKey, useCreatedStamp, RequiredMark, YES_NO_ALL, matchYesNo, useMaterialCodeLabel,
 } from "../components/ui";
 import { spravochniki, spravValues, SpravItem, OBOROT_DICT, DOP_DICT, DOP_TYPE_CUP, DOP_TYPE_MED_MO, NAZN_PROOF_CODE, DEMO_DICT_CREATED, techOpLossNorms, bullionAffinage, TechOpLossNorm, MaterialCode, initialMaterialClasses, MaterialClass, StorageLocation, ChemElement, MassTolerance, initialStatusDicts, StatusDict, StatusItem, StatusColor, STATUS_COLORS, AlloyGrade, AlloyBase, ALLOY_BASES, ALLOY_RANGE_ELEMENTS, ALLOY_IMPURITIES } from "../data/mock";
@@ -647,7 +647,7 @@ function MaterialCodesPage({ onBack }: { onBack: () => void }) {
   const { confirmState, confirm, cancel, doConfirm } = useConfirm();
   const codeUsed = (c: MaterialCode) =>
     used(c.code, ["metal", "code", "materialCode"]) || used(c.shortName, ["metal"])
-    || alloyGrades.some(g => g.materialCode === c.code) || spravochniki[OBOROT_DICT].items.some(i => i.code === c.code);
+    || alloyGrades.some(g => g.materialCodes?.includes(c.code)) || spravochniki[OBOROT_DICT].items.some(i => i.code === c.code);
   const remove = (c: MaterialCode) => confirm(`Удалить код материала «${c.code} — ${c.name}»?`, () => {
     setItems(prev => prev.filter(i => i.code !== c.code));
     show("Запись удалена");
@@ -1470,18 +1470,18 @@ function MassTolerancesPage({ onBack }: { onBack: () => void }) {
 
 type RangeForm = { element: string; min: string; max: string };
 type GradeForm = {
-  name: string; materialCode: string; base: AlloyBase; nd: string; rest: string;
+  name: string; materialCodes: string[]; base: AlloyBase; nd: string; rest: string;
   ranges: RangeForm[]; impurities: Record<string, string>; allowDeviation: boolean; status: string;
 };
 const IMPURITY_KEYS = [...ALLOY_IMPURITIES, "total"] as const;
 const numStr = (v: number | undefined) => (v == null ? "" : fmtNum(v));
 const optNum = (s: string) => { const v = numIn(s); return s.trim() && Number.isFinite(v) ? v : undefined; };
 const emptyGrade = (): GradeForm => ({
-  name: "", materialCode: "", base: "Ag", nd: "", rest: "cu",
+  name: "", materialCodes: [], base: "Ag", nd: "", rest: "cu",
   ranges: [{ element: "ag", min: "", max: "" }], impurities: {}, allowDeviation: false, status: "Активно",
 });
 const gradeToForm = (g: AlloyGrade): GradeForm => ({
-  name: g.name, materialCode: g.materialCode ?? "", base: g.base, nd: g.nd, rest: g.rest ?? "",
+  name: g.name, materialCodes: g.materialCodes ?? [], base: g.base, nd: g.nd, rest: g.rest ?? "",
   ranges: g.ranges.map(r => ({ element: r.element, min: numStr(r.min), max: numStr(r.max) })),
   impurities: Object.fromEntries(Object.entries(g.impurities).map(([k, v]) => [k, numStr(v)])),
   allowDeviation: g.allowDeviation, status: g.status,
@@ -1507,6 +1507,7 @@ function gradeFormError(f: GradeForm, others: AlloyGrade[]): string {
 
 function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm; setForm?: React.Dispatch<React.SetStateAction<GradeForm>>; disabled?: boolean }) {
   const { materialCodes, chemElements } = useApp();
+  const codeOpt = (v: string) => `${v} · ${materialCodes.find(c => c.code === v)?.shortName ?? ""}`;
   const short = (id: string) => chemElements.find(e => e.id === id)?.shortName ?? id.toUpperCase();
   const set = (patch: Partial<GradeForm>) => setForm?.(f => ({ ...f, ...patch }));
   const setRange = (i: number, patch: Partial<RangeForm>) => setForm?.(f => ({ ...f, ranges: f.ranges.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
@@ -1518,7 +1519,7 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
       <div className="grid grid-cols-2 gap-4">
         <Field label="Марка" required={!disabled}><Input value={form.name} onChange={v => set({ name: v })} placeholder="СрМ 92,5" disabled={disabled} /></Field>
         <Field label="Код материала">
-          <Select value={form.materialCode} options={["", ...materialCodes.map(c => c.code)]} optionLabel={v => (v ? `${v} · ${materialCodes.find(c => c.code === v)?.shortName ?? ""}` : "Не выбран")} onChange={v => set({ materialCode: v })} disabled={disabled} />
+          <MultiSelect hideAll allLabel="Выберите коды материала" values={form.materialCodes} options={materialCodes.map(c => c.code)} optionLabel={codeOpt} onChange={v => set({ materialCodes: v })} disabled={disabled} />
         </Field>
         <Field label="Основа" required={!disabled}><Select value={form.base} options={ALLOY_BASES} onChange={v => set({ base: v as AlloyBase })} disabled={disabled} /></Field>
         <Field label="Нормативный документ" required={!disabled}><Input value={form.nd} onChange={v => set({ nd: v })} placeholder="ГОСТ 6836-2002" disabled={disabled} /></Field>
@@ -1598,12 +1599,12 @@ function AlloyGradesPage({ onBack }: { onBack: () => void }) {
 
   // Элементы диапазонов (Au, Ag, Pd, Pt, Cu) — в окне «Пределы» (колонка таблицы «Пределы» → «Просмотреть»)
   const rangeEls = ALLOY_RANGE_ELEMENTS;
-  const usedCodes = Array.from(new Set(items.map(g => g.materialCode).filter((c): c is string => !!c)));
+  const usedCodes = Array.from(new Set(items.flatMap(g => g.materialCodes ?? [])));
   const usedBases = ALLOY_BASES.filter(b => items.some(g => g.base === b));
   const filtered = items.filter(g => {
     const q = qOf(search);
     return (statusFilter === ALL || g.status === statusFilter)
-      && (codeFilter === ALL || g.materialCode === codeFilter)
+      && (codeFilter === ALL || (g.materialCodes ?? []).includes(codeFilter))
       && (baseFilter === ALL || g.base === baseFilter)
       && (has(g.name, q) || has(g.nd, q));
   });
@@ -1621,7 +1622,7 @@ function AlloyGradesPage({ onBack }: { onBack: () => void }) {
   const save = () => {
     if (error) return;
     const rec = {
-      name: form.name.trim(), materialCode: form.materialCode || undefined, base: form.base, nd: form.nd.trim(), rest: form.rest || undefined,
+      name: form.name.trim(), materialCodes: form.materialCodes.length ? form.materialCodes : undefined, base: form.base, nd: form.nd.trim(), rest: form.rest || undefined,
       ranges: form.ranges.map(r => ({ element: r.element, min: optNum(r.min), max: optNum(r.max) })),
       impurities: Object.fromEntries(Object.entries(form.impurities).map(([k, v]) => [k, optNum(v)]).filter(([, v]) => v != null)),
       allowDeviation: form.allowDeviation, status: form.status as AlloyGrade["status"],
@@ -1690,7 +1691,15 @@ function AlloyGradesPage({ onBack }: { onBack: () => void }) {
             {pageItems.map(g => (
               <tr key={g.id} className="hover:bg-gray-50 transition-colors">
                 <td className="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">{g.name}</td>
-                <td className="px-4 py-3 font-mono text-blue-600">{g.materialCode ?? <span className="text-gray-300">—</span>}</td>
+                <td className="px-4 py-3">{g.materialCodes?.length ? (
+                  <div className="flex flex-wrap gap-1">
+                    {g.materialCodes.map(c => (
+                      <span key={c} className="inline-flex items-center px-2 py-0.5 rounded-md text-xs border border-blue-200 bg-blue-50 text-blue-700 whitespace-nowrap">
+                        <span className="font-mono">{c}</span>{materialCodes.find(m => m.code === c)?.shortName ? ` · ${materialCodes.find(m => m.code === c)?.shortName}` : ""}
+                      </span>
+                    ))}
+                  </div>
+                ) : <span className="text-gray-300">—</span>}</td>
                 <td className="px-4 py-3">{g.base}</td>
                 <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{g.nd}</td>
                 <td className="px-4 py-3">

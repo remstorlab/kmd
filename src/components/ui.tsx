@@ -699,7 +699,8 @@ export function Select({ value, onChange, options, disabled = false, optionLabel
 // Множественный выбор из списка по чекбоксам (фильтры реестров, напр. «Статус»).
 // Пустой выбор = «все значения» (выводится allLabel).
 // hideAll — без пункта «Все» (выбор значений, а не фильтр); allLabel тогда — подсказка при пустом выборе
-export function MultiSelect({ values, onChange, options, allLabel = "Все", disabled = false, hideAll = false }: { values: string[]; onChange: (v: string[]) => void; options: string[]; allLabel?: string; disabled?: boolean; hideAll?: boolean }) {
+export function MultiSelect({ values, onChange, options, allLabel = "Все", disabled = false, hideAll = false, optionLabel }: { values: string[]; onChange: (v: string[]) => void; options: string[]; allLabel?: string; disabled?: boolean; hideAll?: boolean; optionLabel?: (v: string) => string }) {
+  const lab = (v: string) => (optionLabel ? optionLabel(v) : v);
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -727,7 +728,7 @@ export function MultiSelect({ values, onChange, options, allLabel = "Все", di
   }, [open]);
 
   const toggle = (o: string) => onChange(values.includes(o) ? values.filter(v => v !== o) : [...values, o]);
-  const label = values.length === 0 ? allLabel : values.length <= 2 ? values.join(", ") : `Выбрано: ${values.length}`;
+  const label = values.length === 0 ? allLabel : values.length <= 2 ? values.map(lab).join(", ") : `Выбрано: ${values.length}`;
 
   return (
     <>
@@ -736,7 +737,7 @@ export function MultiSelect({ values, onChange, options, allLabel = "Все", di
         type="button"
         disabled={disabled}
         onClick={() => setOpen(o => !o)}
-        title={values.length ? values.join(", ") : allLabel}
+        title={values.length ? values.map(lab).join(", ") : allLabel}
         className="w-full flex items-center justify-between gap-2 px-3 py-2 border border-gray-200 rounded-lg text-sm text-left focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-500 bg-white"
       >
         <span className={`truncate ${values.length ? "text-gray-900" : hideAll ? "text-gray-400" : "text-gray-700"}`}>{label}</span>
@@ -757,7 +758,7 @@ export function MultiSelect({ values, onChange, options, allLabel = "Все", di
           {options.map(o => (
             <label key={o} className="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer whitespace-nowrap">
               <input type="checkbox" className="accent-blue-600" checked={values.includes(o)} onChange={() => toggle(o)} />
-              <span>{o}</span>
+              <span>{lab(o)}</span>
             </label>
           ))}
         </div>,

@@ -9,7 +9,7 @@ import {
 import {
   ShihtovayaKarta, ShihtaMaterial, ShihtaMatKind, DMItem, ChemComposition, AlloyGrade, isGPKlass, isStoneKlass, STONE_KLASS,
   PRIHOD_SKLAD, SGP, spravValues, minAffinageOf, isProofNazn, STRUZHKA_KLASS, spravochniki, DOP_TYPE_CUP, DOP_TYPE_MED_MO, DOP_DICT, dopDefaultPct,
-  PrikazPlavka, oborotHint, oborotOver, oborotLimit, SH_READY_TREB, SH_READY_PLAVKA, DOC_TREBOVANIE, docPrikazIds,
+  PrikazPlavka, gradeOborotCode, oborotHint, oborotOver, oborotLimit, SH_READY_TREB, SH_READY_PLAVKA, DOC_TREBOVANIE, docPrikazIds,
 } from "../data/mock";
 import { returnToStock } from "../data/stock";
 import {
@@ -477,11 +477,11 @@ function ShihtaConstructor({ karta, prikaz, defaults, onClose, onSave, readOnly 
         {/* Оборот шихты: по умолчанию — расчётный (максимум оборотов материалов), можно изменить вручную */}
         <Field label="Оборот">
           <div
-            className={`relative ${oborotOver(oborotNum, grade?.materialCode) ? "rounded-lg ring-1 ring-red-400" : ""}`}
+            className={`relative ${oborotOver(oborotNum, gradeOborotCode(grade)) ? "rounded-lg ring-1 ring-red-400" : ""}`}
             title={[
               oborotManualSet ? `Изменён вручную, расчётный оборот — ${ob.max}` : "Расчётный оборот — максимум оборотов материалов шихты",
               oborotHintText(ob),
-              oborotOver(oborotNum, grade?.materialCode) ? oborotHint(grade?.materialCode) : "",
+              oborotOver(oborotNum, gradeOborotCode(grade)) ? oborotHint(gradeOborotCode(grade)) : "",
             ].filter(Boolean).join("\n")}
           >
             <Input value={oborotValue} onChange={v => setOborotManual(v.replace(/[^\d]/g, ""))} placeholder={String(ob.max)} disabled={ro} />
@@ -1106,7 +1106,7 @@ function PrikazModal({ prikaz, readOnly = false, onClose, onSave }: {
                       <td className="px-3 py-2 text-gray-500">{k.date}</td>
                       <td className="px-3 py-2 text-gray-900">{k.name}</td>
                       <td className="px-3 py-2 text-gray-700">{gradeName(k) || dash}</td>
-                      <td className="px-3 py-2"><OborotValue value={kartaOborot(k)} code={alloyGrades.find(g => g.id === k.alloyId)?.materialCode} /></td>
+                      <td className="px-3 py-2"><OborotValue value={kartaOborot(k)} code={gradeOborotCode(alloyGrades.find(g => g.id === k.alloyId))} /></td>
                       <td className="px-3 py-2 text-right">{k.materials.length}</td>
                       <td className="px-3 py-2 text-right">{str2(kartaMass(k))}</td>
                       <td className="px-3 py-2">
