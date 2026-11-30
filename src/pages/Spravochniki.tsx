@@ -6,12 +6,12 @@ import {
   Field, Input, Select, MultiSelect, SortTh, useSort, SearchInput, Pagination, usePerPage, FillerRows, fillerCount, statusColorClass, usePaged,
   CREATED_LABEL, CreatedCell, Created, createdSortKey, useCreatedStamp, RequiredMark, YES_NO_ALL, matchYesNo, useMaterialCodeLabel,
 } from "../components/ui";
-import { spravochniki, spravValues, SpravItem, OBOROT_DICT, DOP_DICT, DOP_TYPE_CUP, DOP_TYPE_MED_MO, NAZN_PROOF_CODE, DEMO_DICT_CREATED, techOpLossNorms, bullionAffinage, TechOpLossNorm, MaterialCode, initialMaterialClasses, MaterialClass, StorageLocation, ChemElement, MassTolerance, initialStatusDicts, StatusDict, StatusItem, StatusColor, STATUS_COLORS, AlloyGrade, AlloyBase, ALLOY_BASES, ALLOY_RANGE_ELEMENTS, ALLOY_IMPURITIES } from "../data/mock";
+import { spravochniki, spravValues, SpravItem, DOP_DICT, DOP_TYPE_CUP, DOP_TYPE_MED_MO, NAZN_PROOF_CODE, DEMO_DICT_CREATED, techOpLossNorms, bullionAffinage, TechOpLossNorm, MaterialCode, initialMaterialClasses, MaterialClass, StorageLocation, ChemElement, MassTolerance, initialStatusDicts, StatusDict, StatusItem, StatusColor, STATUS_COLORS, AlloyGrade, AlloyBase, ALLOY_BASES, ALLOY_RANGE_ELEMENTS, ALLOY_IMPURITIES } from "../data/mock";
 import { useApp } from "../store/AppContext";
 import ChemCompositionBlock from "../components/ChemCompositionBlock";
 import { pctSum } from "../data/chem";
 import { matchPage, useScreen } from "../router";
-import { ArrowLeft, ArrowDownUp, Gem, Target, Atom, X, Plus, Package, Scale, CircleDot, FileText, Building2, UserRound, Settings2, Tag, Shapes, MapPin, Warehouse, Layers, FlaskConical, Wrench, Ruler, RefreshCw, LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowDownUp, Gem, Target, Atom, X, Plus, Package, Scale, CircleDot, FileText, Building2, UserRound, Settings2, Tag, Shapes, MapPin, Warehouse, Layers, FlaskConical, Wrench, Ruler, LucideIcon } from "lucide-react";
 
 type SpravKey = keyof typeof spravochniki;
 // Кто и когда создал запись простого справочника: «<справочник>|<код>» → отметка (демо-записи — при настройке системы)
@@ -34,7 +34,6 @@ const DICT_SLUG: Record<SpravKey, string> = {
   "Пробы": "proby",
   "Назначение слитков": "naznachenie-slitkov",
   "Типы доп. материалов шихты": "tipy-dop-materialov-shihty",
-  "Предельный оборот": "predelnyy-oborot",
 };
 export const SPRAV_SLUGS = {
   ...DICT_SLUG,
@@ -87,7 +86,6 @@ const dictIcon: Record<SpravKey, LucideIcon> = {
   "Пробы": Gem,
   "Назначение слитков": Target,
   "Типы доп. материалов шихты": Layers,
-  "Предельный оборот": RefreshCw,
 };
 
 // Подпись поля «Значение» для справочников, где оно называется иначе
@@ -95,13 +93,11 @@ const VALUE_LABEL: Partial<Record<SpravKey, string>> = {
   "Технологические операции": "Наименование",
   "Тип списания": "Наименование",
   "Пробы": "Проба",
-  [OBOROT_DICT]: "Предельный оборот",
 };
 // Подпись поля «Код» для справочников, где оно называется иначе
 const PODOTCHET_DICT: SpravKey = "Подотчётные лица";
 const CODE_LABEL: Partial<Record<SpravKey, string>> = {
   [PODOTCHET_DICT]: "Табельный №",
-  [OBOROT_DICT]: "Код материала",
 };
 // Справочники только с номером строки и наименованием: номер присваивается автоматически, статуса нет
 const NUMBERED: SpravKey[] = ["Тип списания", "Пробы"];
@@ -179,17 +175,14 @@ function DictPage({ name, onBack }: { name: SpravKey; onBack: () => void }) {
   const codeLabel = numbered ? "№" : CODE_LABEL[name] ?? "Код";
   // У подотчётных лиц — должность (выводится в карточке подотчётного лица)
   const withPosition = name === PODOTCHET_DICT;
-  // Предельный оборот: код записи — код материала (выбор из справочника «Коды материалов»), значение — целое > 0
-  const withMaterialCode = name === OBOROT_DICT;
   // Типы доп. материалов шихты: хим. состав по умолчанию, % — подставляется в окно доп. материала шихтовой карты
   const withChem = name === DOP_DICT;
   const { chemElements } = useApp();
   const chemText = (p: Record<string, string> | undefined) =>
     Object.entries(p ?? {}).filter(([, v]) => parseFloat(v.replace(",", ".")) > 0)
       .map(([k, v]) => `${chemElements.find(e => e.id === k)?.shortName ?? k.toUpperCase()} ${v.replace(".", ",")} %`).join(" · ");
-  const { materialCodes, setShihtaPrikazy, setShihtovyeKarty } = useApp();
-  const matLabel = useMaterialCodeLabel();
-  const codeText = (code: string) => (withMaterialCode ? matLabel(code) : code);
+  const { setShihtaPrikazy, setShihtovyeKarty } = useApp();
+  const codeText = (code: string) => code;
   const recordStatuses = useRecordStatuses();
   const [items, setItems] = useState<SpravItem[]>(dict.items);
   const [norms, setNorms] = useState(techOpLossNorms);
@@ -211,10 +204,10 @@ function DictPage({ name, onBack }: { name: SpravKey; onBack: () => void }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState(ALL);
   const q = qOf(search);
-  const filtered = items.filter(i => (has(i.code, q) || (withMaterialCode && has(matLabel(i.code), q)) || has(i.value, q) || (withPosition && has(i.position, q))) && (statusFilter === ALL || i.status === statusFilter));
+  const filtered = items.filter(i => (has(i.code, q) || has(i.value, q) || (withPosition && has(i.position, q))) && (statusFilter === ALL || i.status === statusFilter));
   const { sorted, sort, toggleSort } = useSort(filtered, {
     code: i => (numbered ? parseInt(i.code, 10) || 0 : codeText(i.code)),
-    value: i => (withMaterialCode ? parseInt(i.value, 10) || 0 : i.value),
+    value: i => i.value,
     position: i => i.position ?? "",
     status: i => i.status,
     created: i => createdSortKey(dictCreatedOf(name, i.code)),
@@ -224,13 +217,12 @@ function DictPage({ name, onBack }: { name: SpravKey; onBack: () => void }) {
   const openEdit = goEdit;
 
   // Удаление: системные записи и записи, значение которых указано в документах / позициях, не удаляются.
-  // Предельный оборот — правило, на него не ссылаются документы; пробы хранятся в позициях числом (поле proba)
+  // Пробы хранятся в позициях числом (поле proba)
   const { used, podotchetUsed } = useDataUse();
   const { confirmState, confirm, cancel, doConfirm } = useConfirm();
   const isSystem = (i: SpravItem) => (SYSTEM_CODES[name] ?? []).includes(i.code);
   const isUsed = (i: SpravItem) =>
-    withMaterialCode ? false
-      : name === "Пробы" ? used(i.value, ["proba"])
+    name === "Пробы" ? used(i.value, ["proba"])
       : used(i.value) || (withPosition && podotchetUsed(i.code));
   const delTitle = (i: SpravItem) => (isSystem(i) ? "Системная запись — на её код опирается логика системы, удаление недоступно" : isUsed(i) ? USED_TITLE : "Удалить");
   const remove = (item: SpravItem) => confirm(`Удалить запись «${codeText(item.code)} — ${item.value}»?`, () => {
@@ -247,7 +239,6 @@ function DictPage({ name, onBack }: { name: SpravKey; onBack: () => void }) {
     const code = form.code.trim(), value = form.value.trim();
     if (!code || !value) { show(`Заполните поля «${codeLabel}» и «${valueLabel}»`); return; }
     if (!editItem && items.some(i => i.code === code)) { show(`Запись с полем «${codeLabel}» = ${codeText(code)} уже есть`); return; }
-    if (withMaterialCode && !(parseInt(value, 10) > 0)) { show("Предельный оборот — целое число больше 0"); return; }
     if (withChem && pctSum(form.chemPct ?? {}) > 100.005) { show("Сумма содержания элементов больше 100 %"); return; }
     const rec: SpravItem = { ...form, code, value, ...(withPosition ? { position: (form.position ?? "").trim() } : {}) };
     if (withChem) rec.chemPct = Object.fromEntries(Object.entries(form.chemPct ?? {}).filter(([, v]) => v.trim()));
@@ -323,8 +314,8 @@ function DictPage({ name, onBack }: { name: SpravKey; onBack: () => void }) {
           <tbody className="divide-y divide-gray-100">
             {pg1.pageItems.map((item, i) => (
               <tr key={i} className="hover:bg-gray-50 transition-colors">
-                <td className={`px-4 py-3 text-blue-600 font-medium ${withMaterialCode ? "" : "font-mono"}`}>{codeText(item.code)}</td>
-                <td className={`px-4 py-3 text-gray-900 ${withMaterialCode ? "tabular-nums" : ""}`}>{item.value}</td>
+                <td className={`px-4 py-3 text-blue-600 font-medium font-mono`}>{codeText(item.code)}</td>
+                <td className="px-4 py-3 text-gray-900">{item.value}</td>
                 {withPosition && <td className="px-4 py-3 text-gray-700">{item.position || <span className="text-gray-400">—</span>}</td>}
                 {withNorms && <>
                   <td className="px-4 py-3 text-gray-500">{normCell(norms[item.code]?.unit ?? "")}</td>
@@ -365,24 +356,12 @@ function DictPage({ name, onBack }: { name: SpravKey; onBack: () => void }) {
           }
         >
           <div className="space-y-4">
-            {withMaterialCode ? (
-              // Код материала — из справочника «Коды материалов»; уже заведённые коды не предлагаются
-              <Field label={codeLabel} required><Select
-                value={form.code}
-                options={["", ...materialCodes.map(c => c.code).filter(c => c === form.code || !items.some(i => i.code === c))]}
-                optionLabel={v => (v ? matLabel(v) : "Выберите код материала")}
-                onChange={v => setForm(f => ({ ...f, code: v }))}
-                disabled={!!editItem}
-              /></Field>
-            ) : (
-              <Field label={codeLabel} required={!numbered}><Input value={form.code} onChange={v => setForm(f => ({ ...f, code: v }))} disabled={!!editItem || numbered} placeholder={withPosition ? "ТН-000" : ""} /></Field>
-            )}
+            <Field label={codeLabel} required={!numbered}><Input value={form.code} onChange={v => setForm(f => ({ ...f, code: v }))} disabled={!!editItem || numbered} placeholder={withPosition ? "ТН-000" : ""} /></Field>
             <Field label={valueLabel} required><Input
               value={form.value}
-              onChange={v => setForm(f => ({ ...f, value: withMaterialCode ? v.replace(/\D/g, "").replace(/^0+/, "") : v }))}
-              placeholder={withPosition ? "Фамилия Имя Отчество" : withMaterialCode ? "Например, 5" : ""}
+              onChange={v => setForm(f => ({ ...f, value: v }))}
+              placeholder={withPosition ? "Фамилия Имя Отчество" : ""}
             /></Field>
-            {withMaterialCode && <p className="text-xs text-gray-500">При обороте позиции, равном или большем предельного, позиция выделяется красным и рекомендуется к передаче на аффинаж. Для позиций без своей записи (продукция из СрМ 925) действует предел кода 0925.</p>}
             {withPosition && <Field label="Должность"><Input value={form.position ?? ""} onChange={v => setForm(f => ({ ...f, position: v }))} placeholder="Выводится в карточке подотчётного лица" /></Field>}
             {withNorms && <>
               <Field label="Единицы измерения норматива"><Input value={normForm.unit} onChange={v => setNormForm(f => ({ ...f, unit: v }))} placeholder="% к массе навески" /></Field>
@@ -629,6 +608,7 @@ function MaterialCodesPage({ onBack }: { onBack: () => void }) {
     code: i => i.code,
     name: i => i.name,
     shortName: i => i.shortName,
+    oborotLimit: i => i.oborotLimit ?? 0,
   });
   const pageItems = sorted.slice((page - 1) * perPage, page * perPage);
 
@@ -641,13 +621,13 @@ function MaterialCodesPage({ onBack }: { onBack: () => void }) {
   const mainOptions = compElements.map(e => e.id).filter(id => (comp[id] ?? 0) > 0);
   const mainValue = mainOptions.includes(form.mainElement ?? "") ? form.mainElement! : mainOptions.length === 1 ? mainOptions[0] : "";
 
-  // Удаление: код не указан в позициях, документах, шихтовых картах, марках сплавов и правилах предельного оборота
+  // Удаление: код не указан в позициях, документах, шихтовых картах, марках сплавов
   const { alloyGrades } = useApp();
   const { used } = useDataUse();
   const { confirmState, confirm, cancel, doConfirm } = useConfirm();
   const codeUsed = (c: MaterialCode) =>
     used(c.code, ["metal", "code", "materialCode"]) || used(c.shortName, ["metal"])
-    || alloyGrades.some(g => g.materialCodes?.includes(c.code)) || spravochniki[OBOROT_DICT].items.some(i => i.code === c.code);
+    || alloyGrades.some(g => g.materialCodes?.includes(c.code));
   const remove = (c: MaterialCode) => confirm(`Удалить код материала «${c.code} — ${c.name}»?`, () => {
     setItems(prev => prev.filter(i => i.code !== c.code));
     show("Запись удалена");
@@ -698,6 +678,7 @@ function MaterialCodesPage({ onBack }: { onBack: () => void }) {
             <SortTh sortKey="shortName" sort={sort} onSort={toggleSort}>Краткое наименование</SortTh>
             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Содержание в сплаве</th>
             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Основной металл</th>
+            <SortTh sortKey="oborotLimit" sort={sort} onSort={toggleSort}>Предельный оборот</SortTh>
             <th className="w-28"></th>
           </tr></thead>
           <tbody className="divide-y divide-gray-100">
@@ -708,6 +689,7 @@ function MaterialCodesPage({ onBack }: { onBack: () => void }) {
                 <td className="px-4 py-3 text-gray-500">{item.shortName}</td>
                 <td className="px-4 py-3 text-gray-700 tabular-nums">{compositionText(item.composition, shortOf) || <span className="text-gray-400">—</span>}</td>
                 <td className="px-4 py-3 text-gray-700">{item.mainElement ? shortOf(item.mainElement) : <span className="text-gray-400">—</span>}</td>
+                <td className="px-4 py-3 text-gray-700 tabular-nums">{item.oborotLimit ?? <span className="text-gray-400">—</span>}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1">
                     <EyeIcon onClick={() => goView(item)} />
@@ -715,16 +697,16 @@ function MaterialCodesPage({ onBack }: { onBack: () => void }) {
                     <DeleteIcon
                       onClick={() => remove(item)}
                       disabled={codeUsed(item)}
-                      title={codeUsed(item) ? "Код указан в позициях, документах, шихтовых картах, марках сплавов или предельном обороте — удаление недоступно" : "Удалить"}
+                      title={codeUsed(item) ? "Код указан в позициях, документах, шихтовых картах, марках сплавов — удаление недоступно" : "Удалить"}
                     />
                   </div>
                 </td>
               </tr>
             ))}
             {pageItems.length === 0 && (
-              <tr><td colSpan={6}className="px-4 py-8 text-center text-sm text-gray-400">Записи не найдены</td></tr>
+              <tr><td colSpan={7} className="px-4 py-8 text-center text-sm text-gray-400">Записи не найдены</td></tr>
             )}
-            <FillerRows count={fillerCount(sorted.length, page, perPage)} cols={6} />
+            <FillerRows count={fillerCount(sorted.length, page, perPage)} cols={7} />
           </tbody>
         </table>
         <Pagination page={page} total={sorted.length} perPage={perPage} onPage={setPage} onPerPage={setPerPage} />
@@ -774,6 +756,15 @@ function MaterialCodesPage({ onBack }: { onBack: () => void }) {
                 disabled={mainOptions.length === 0}
               />
             </Field>
+            {/* Предельный оборот: пусто — не участвует в расчётах */}
+            <Field label="Предельный оборот">
+              <Input
+                value={form.oborotLimit == null ? "" : String(form.oborotLimit)}
+                onChange={v => { const d = v.replace(/\D/g, "").replace(/^0+/, ""); setForm(f => ({ ...f, oborotLimit: d ? parseInt(d, 10) : null })); }}
+                placeholder="Не задан — не участвует в расчётах"
+              />
+              <p className="text-xs text-gray-500 mt-1">Целое число. При обороте позиции с этим кодом, равном или большем предела, позиция выделяется красным и рекомендуется к передаче на аффинаж.</p>
+            </Field>
           </div>
         </Modal>
       )}
@@ -792,6 +783,7 @@ function MaterialCodesPage({ onBack }: { onBack: () => void }) {
             <Field label="Наименование"><Input value={viewItem.name} disabled /></Field>
             <Field label="Краткое наименование"><Input value={viewItem.shortName} disabled /></Field>
             <Field label="Содержание элементов в сплаве, %"><Input value={compositionText(viewItem.composition, shortOf) || "Хим. состав не задан"} disabled /></Field>
+            <Field label="Предельный оборот"><Input value={viewItem.oborotLimit != null ? String(viewItem.oborotLimit) : "Не задан"} disabled /></Field>
             <Field label="Основной металл в сплаве"><Input value={viewItem.mainElement ? `${chemElements.find(e => e.id === viewItem.mainElement)?.name ?? viewItem.mainElement} (${shortOf(viewItem.mainElement)})` : "—"} disabled /></Field>
           </div>
         </Modal>

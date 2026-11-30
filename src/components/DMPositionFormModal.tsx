@@ -234,7 +234,7 @@ export default function DMPositionFormModal({ mode, sklad, initial, reservedNome
           {probaError && <div className="text-xs text-red-600 mt-1">Укажите пробу</div>}
         </Field>
         <Field label="Вес лигатурный, г" required={!ro && !lockWeights}><Input value={form.lig} onChange={changeLig} placeholder="0.00" disabled={ro || lockWeights} /></Field>
-        {/* Оборот — целое ≥ 0, необязательно (пусто — 0); при пределе по коду материала (справочник «Предельный оборот») — подсказка о передаче на аффинаж */}
+        {/* Оборот — целое ≥ 0, необязательно (пусто — 0); при пределе по коду материала (поле «Предельный оборот» справочника «Коды материалов») — подсказка о передаче на аффинаж */}
         <Field label="Оборот">
           <div
             className={oborotOver(oborotFromForm(form.oborot), form.code) ? "rounded-lg ring-1 ring-red-400" : ""}

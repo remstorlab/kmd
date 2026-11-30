@@ -71,16 +71,15 @@ export function baseMetal(code: string, codes: MaterialCode[] = initialMaterialC
 // у остальных материалов — 0. При возврате с плавки по ШК марки СрМ 92,5 новые позиции получают оборот ШК + 1,
 // в прочих операциях новые позиции наследуют оборот выданного СрМ 925 (максимальный).
 export const OBOROT_CODE = "0925";
-// Предельный оборот: при нём и выше металл рекомендуется передать на аффинаж. Задаётся в справочнике
-// «Предельный оборот» по коду материала (код записи — код материала, значение — предельный оборот).
-// Для позиции берётся запись её кода материала; если её нет — запись кода OBOROT_CODE (оборот наследуется
-// от выданного СрМ 925). Нет активной записи — предел не установлен, позиция не выделяется.
-export const OBOROT_DICT = "Предельный оборот";
+// Предельный оборот: при нём и выше металл рекомендуется передать на аффинаж. Задаётся полем «Предельный оборот»
+// справочника «Коды материалов» (необязательное целое; пусто — null — код в расчётах не участвует).
+// Кэш пределов по коду обновляется из состояния приложения (setOborotLimits, store/AppContext).
+let oborotLimits: Record<string, number> = {};
+export function setOborotLimits(codes: { code: string; oborotLimit?: number | null }[]) {
+  oborotLimits = Object.fromEntries(codes.filter(c => (c.oborotLimit ?? 0) > 0).map(c => [c.code, c.oborotLimit as number]));
+}
 export function oborotLimit(code?: string | null): number | null {
-  const items = spravochniki[OBOROT_DICT].items.filter(i => i.status === "Активно");
-  const rec = (code ? items.find(i => i.code === code) : undefined) ?? items.find(i => i.code === OBOROT_CODE);
-  const n = rec ? parseInt(rec.value, 10) : NaN;
-  return Number.isFinite(n) && n > 0 ? n : null;
+  return (code ? oborotLimits[code] : undefined) ?? null;
 }
 export const oborotOf = (x: { oborot?: number } | null | undefined) => x?.oborot ?? 0;
 export const oborotOver = (v: number | null | undefined, code?: string | null) => {
@@ -1258,14 +1257,6 @@ const spravData = {
       { code: "PR", value: "Прочее", status: "Активно" },
     ]
   },
-  // Предельный оборот по коду материала: код — код материала, значение — предельный оборот (целое > 0).
-  // Читается oborotLimit / oborotOver (выделение позиций, предупреждения шихтовой карты)
-  "Предельный оборот": {
-    count: 1,
-    items: [
-      { code: "0925", value: "5", status: "Активно" },
-    ]
-  },
   "Тип списания": {
     count: 2,
     items: [
@@ -1500,6 +1491,8 @@ export interface MaterialCode {
   // Основной металл в сплаве — id элемента состава (значение > 0): к нему относится проба при создании позиции
   // (содержание основного металла = Проба / 10 %, остаток — Cu; data/chem.ts: mainElementOf, applyProba)
   mainElement?: string;
+  // Предельный оборот (целое > 0): null / не задан — код не участвует в расчётах оборота
+  oborotLimit?: number | null;
 }
 
 export const initialMaterialCodes: MaterialCode[] = [
@@ -1519,7 +1512,7 @@ export const initialMaterialCodes: MaterialCode[] = [
   { code: "8000", name: "Сплав ЗлСрМ 375-20", shortName: "ЗлСрМ 375-20", composition: CODE_COMPOSITION["8000"] },
   { code: "7000", name: "Сплав ЗлСрМ 375-100", shortName: "ЗлСрМ 375-100", composition: CODE_COMPOSITION["7000"] },
   { code: "0050", name: "Бриллиантовые вставки", shortName: "Брилл. вставки" },
-  { code: "0925", name: "Сплав СрМ 925", shortName: "СрМ 925", composition: CODE_COMPOSITION["0925"] },
+  { oborotLimit: 5, code: "0925", name: "Сплав СрМ 925", shortName: "СрМ 925", composition: CODE_COMPOSITION["0925"] },
 ];
 // Основной металл кодов (демо): по краткому наименованию (Au / Ag / Pt / Pd …), иначе — первый элемент состава
 for (const c of initialMaterialCodes) {

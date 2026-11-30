@@ -6,7 +6,7 @@ import {
   Podotchetnik, AppUser, Role, LogEntry, SecurityPolicy, StorageLocation, ChemElement, MaterialCode, StatusDict, MassTolerance, AlloyGrade,
   initialGPItems, initialDMItems, initialSkladDocs, initialVydachaDocs,
   initialOperations, initialShihtovyeKarty, initialPrikazy, initialPodotchetniki,
-  initialUsers, initialRoles, initialLogs, initialSecurityPolicy, initialStorageLocations, initialChemElements, initialMaterialCodes, initialStatusDicts, initialMassTolerances, initialAlloyGrades,
+  initialUsers, initialRoles, initialLogs, initialSecurityPolicy, initialStorageLocations, initialChemElements, initialMaterialCodes, setOborotLimits, initialStatusDicts, initialMassTolerances, initialAlloyGrades,
 } from "../data/mock";
 
 export type Page =
@@ -344,6 +344,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [storageLocations, setStorageLocations] = useState(initialStorageLocations);
   const [chemElements, setChemElements] = useState(initialChemElements);
   const [materialCodes, setMaterialCodes] = useState(initialMaterialCodes);
+  // Пределы оборота по кодам материала читают функции data/mock (oborotLimit): обновляем кэш до отрисовки потребителей
+  setOborotLimits(materialCodes);
   const [statusDicts, setStatusDicts] = useState(initialStatusDicts);
   const [massTolerances, setMassTolerances] = useState(initialMassTolerances);
   const [alloyGrades, setAlloyGrades] = useState(initialAlloyGrades);
