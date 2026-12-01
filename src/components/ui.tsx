@@ -366,6 +366,7 @@ export function ConfirmDialog({
   onCancel,
   title = "Подтверждение",
   confirmLabel = "Удалить",
+  cancelLabel = "Отмена",
   tone = "danger",
 }: {
   message: string;
@@ -373,6 +374,7 @@ export function ConfirmDialog({
   onCancel: () => void;
   title?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   // danger — красная кнопка подтверждения (удаление); primary — синяя
   tone?: "danger" | "primary";
 }) {
@@ -384,7 +386,7 @@ export function ConfirmDialog({
         <h3 className="font-semibold text-gray-900 mb-2">{title}</h3>
         <p className="text-sm text-gray-600 mb-4">{message}</p>
         <div className="flex justify-end gap-2">
-          <Btn variant="secondary" onClick={onCancel}>Отмена</Btn>
+          <Btn variant="secondary" onClick={onCancel}>{cancelLabel}</Btn>
           <button onClick={onConfirm} className={`px-4 py-2 rounded-lg text-white text-sm font-medium transition-colors ${confirmCls}`}>
             {confirmLabel}
           </button>

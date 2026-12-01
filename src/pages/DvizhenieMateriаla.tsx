@@ -1088,6 +1088,26 @@ function printHtml(html: string) {
   setTimeout(() => { win.focus(); win.print(); }, 100);
 }
 
+// Закрытие окна создания / редактирования (крестик, «Отмена») — через подтверждение: изменения не сохранятся
+function useDiscardGuard() {
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  return {
+    // Запросить закрытие: close вызывается после подтверждения
+    ask: (close: () => void) => setPending(() => close),
+    dialog: pending && (
+      <ConfirmDialog
+        title="Закрыть окно?"
+        message="Изменения не сохранятся. Продолжить?"
+        confirmLabel="Да"
+        cancelLabel="Нет"
+        tone="primary"
+        onCancel={() => setPending(null)}
+        onConfirm={() => { const c = pending; setPending(null); c(); }}
+      />
+    ),
+  };
+}
+
 function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation | null; onClose: () => void; onSave: (o: Operation) => void; readOnly?: boolean }) {
   // Статус: «В работе» — все вкладки редактируются; «Завершено» — только просмотр.
   // Поля над вкладками заполняются при создании и после сохранения не редактируются.
@@ -1357,6 +1377,10 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
       : type !== "Выдача" && vozvrat.length === 0 ? "Добавьте позиции во вкладке «Возврат»"
       : null;
   const oformit = () => save(true);
+  const discard = useDiscardGuard();
+  const requestClose = () => (ro ? onClose() : discard.ask(onClose));
+  // Окна создания / редактирования позиции возврата
+  const posDiscard = useDiscardGuard();
 
   // ── Возврат на склад при каждом сохранении ──
   // Позиции вкладки «Возврат» встают на склад «СДМ №2» («На складе», место хранения — из позиции) при каждом
@@ -1560,7 +1584,7 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
   return (
     <Modal
       title={`Движение материала${op ? ` — ${op.vid}` : vid ? ` — ${vid}` : ""}`}
-      onClose={onClose}
+      onClose={requestClose}
       extraWide
       footer={ro ? <>{printBtn}<Btn variant="secondary" onClick={onClose}>Закрыть</Btn></> : (
         <>
@@ -1570,7 +1594,7 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
             {oformitBlock && <span className="text-xs text-yellow-700">⚠ Оформление недоступно: {oformitBlock}</span>}
           </div>
           {printBtn}
-          <Btn variant="secondary" onClick={onClose}>Отмена</Btn>
+          <Btn variant="secondary" onClick={requestClose}>Отмена</Btn>
           <Btn onClick={() => save()}>Сохранить</Btn>
         </>
       )}
@@ -1734,7 +1758,7 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
           oborotHint={vozvratOborot?.hint}
           oborotByCode={vozvratOborot ? { code: OBOROT_CODE, value: vozvratOborot.value } : undefined}
           reservedNomenkl={[...vydacha, ...vozvrat].map(p => p.nomenkl)}
-          onClose={() => setShowVozvratNew(false)}
+          onClose={() => posDiscard.ask(() => setShowVozvratNew(false))}
           onSave={p => addVozvratNew([p])}
           onSaveMany={addVozvratNew}
         />
@@ -1754,7 +1778,7 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
           mode="edit"
           sklad={DM_SKLAD}
           initial={formFromOper(editVozvrat, posView(editVozvrat))}
-          onClose={() => screen.close("vozvrat-edit")}
+          onClose={() => posDiscard.ask(() => screen.close("vozvrat-edit"))}
           onSave={saveVozvratEdit}
         />
       )}
@@ -1792,6 +1816,8 @@ function OperModal({ op, onClose, onSave, readOnly = false }: { op?: Operation |
           }}
         />
       )}
+      {discard.dialog}
+      {posDiscard.dialog}
       {toast && <Toast message={toast} onDone={clear} />}
     </Modal>
   );
