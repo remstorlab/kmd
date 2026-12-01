@@ -1325,12 +1325,9 @@ export const STRUZHKA_KLASS = "Стружка";
 
 // --- Марки сплавов ---
 // Основа марки — металл, по которому подбирается состав; диапазоны элементов — норма, с которой сверяется шихта.
-export type AlloyBase = "Ag" | "Au" | "Pd" | "Pt";
-export const ALLOY_BASES: AlloyBase[] = ["Ag", "Au", "Pd", "Pt"];
-// Элементы, для которых задаются диапазоны марки (id справочника «Химический состав»)
-export const ALLOY_RANGE_ELEMENTS = ["au", "ag", "pd", "pt", "cu"];
-// Примеси (справочно, не рассчитываются)
-export const ALLOY_IMPURITIES = ["fe", "sb", "bi", "pb"] as const;
+// Основа — краткое наименование элемента справочника «Химический состав». Списки для полей «Основа», «Остальное»,
+// диапазонов элементов и примесей строятся из элементов с признаком «Отображать в ШК» (showShk)
+export type AlloyBase = string;
 
 export interface AlloyRange {
   element: string;
@@ -1353,7 +1350,7 @@ export interface AlloyGrade {
   // Элемент-остаток марки: в шихтовой карте его доля и норма выводятся числом (норма — расчётная, см. restNorm)
   rest?: string;
   // Примеси, не более, %: fe / sb / bi / pb и всего
-  impurities: Partial<Record<(typeof ALLOY_IMPURITIES)[number] | "total", number>>;
+  impurities: Record<string, number | undefined>;
   // Допускается отклонение — оформление карты, не соответствующей марке, с примечанием
   allowDeviation: boolean;
   status: "Активно" | "Неактивно";

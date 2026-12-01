@@ -6,7 +6,7 @@ import {
   Field, Input, Select, MultiSelect, SortTh, useSort, SearchInput, Pagination, usePerPage, FillerRows, fillerCount, statusColorClass, usePaged,
   CREATED_LABEL, CreatedCell, Created, createdSortKey, useCreatedStamp, RequiredMark, YES_NO_ALL, matchYesNo, useMaterialCodeLabel,
 } from "../components/ui";
-import { spravochniki, spravValues, SpravItem, DOP_DICT, DOP_TYPE_CUP, DOP_TYPE_MED_MO, NAZN_PROOF_CODE, DEMO_DICT_CREATED, techOpLossNorms, bullionAffinage, TechOpLossNorm, MaterialCode, initialMaterialClasses, MaterialClass, StorageLocation, ChemElement, initialStatusDicts, StatusDict, StatusItem, StatusColor, STATUS_COLORS, AlloyGrade, AlloyBase, ALLOY_BASES, ALLOY_RANGE_ELEMENTS, ALLOY_IMPURITIES } from "../data/mock";
+import { spravochniki, spravValues, SpravItem, DOP_DICT, DOP_TYPE_CUP, DOP_TYPE_MED_MO, NAZN_PROOF_CODE, DEMO_DICT_CREATED, techOpLossNorms, bullionAffinage, TechOpLossNorm, MaterialCode, initialMaterialClasses, MaterialClass, StorageLocation, ChemElement, initialStatusDicts, StatusDict, StatusItem, StatusColor, STATUS_COLORS, AlloyGrade, AlloyBase } from "../data/mock";
 import { useApp } from "../store/AppContext";
 import ChemCompositionBlock from "../components/ChemCompositionBlock";
 import { pctSum } from "../data/chem";
@@ -1307,7 +1307,6 @@ type GradeForm = {
   name: string; materialCodes: string[]; base: AlloyBase; nd: string; rest: string;
   ranges: RangeForm[]; impurities: Record<string, string>; allowDeviation: boolean; status: string;
 };
-const IMPURITY_KEYS = [...ALLOY_IMPURITIES, "total"] as const;
 const numStr = (v: number | undefined) => (v == null ? "" : fmtNum(v));
 const optNum = (s: string) => { const v = numIn(s); return s.trim() && Number.isFinite(v) ? v : undefined; };
 const emptyGrade = (): GradeForm => ({
@@ -1346,7 +1345,11 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
   const set = (patch: Partial<GradeForm>) => setForm?.(f => ({ ...f, ...patch }));
   const setRange = (i: number, patch: Partial<RangeForm>) => setForm?.(f => ({ ...f, ranges: f.ranges.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
   const dec = (v: string) => v.replace(/[^\d.,]/g, "");
-  const freeEl = ALLOY_RANGE_ELEMENTS.find(e => !form.ranges.some(r => r.element === e));
+  // Списки полей — элементы справочника «Химический состав» с признаком «Отображать в ШК»; уже выбранное значение остаётся в списке
+  const shkIds = chemElements.filter(e => e.showShk).map(e => e.id);
+  const withCur = (ids: string[], cur: string) => (cur && !ids.includes(cur) ? [cur, ...ids] : ids);
+  const baseOptions = Array.from(new Set([...chemElements.filter(e => e.showShk).map(e => e.shortName), ...(form.base ? [form.base] : [])]));
+  const freeEl = shkIds.find(e => !form.ranges.some(r => r.element === e));
   const recordStatuses = useRecordStatuses();
   return (
     <div className="space-y-4">
@@ -1355,10 +1358,10 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
         <Field label="Код материала">
           <MultiSelect hideAll allLabel="Выберите коды материала" values={form.materialCodes} options={materialCodes.map(c => c.code)} optionLabel={codeOpt} onChange={v => set({ materialCodes: v })} disabled={disabled} />
         </Field>
-        <Field label="Основа" required={!disabled}><Select value={form.base} options={ALLOY_BASES} onChange={v => set({ base: v as AlloyBase })} disabled={disabled} /></Field>
+        <Field label="Основа" required={!disabled}><Select value={form.base} options={baseOptions} onChange={v => set({ base: v })} disabled={disabled} /></Field>
         <Field label="Нормативный документ" required={!disabled}><Input value={form.nd} onChange={v => set({ nd: v })} placeholder="ГОСТ 6836-2002" disabled={disabled} /></Field>
         <Field label="Остальное">
-          <Select value={form.rest} options={["", ...ALLOY_RANGE_ELEMENTS]} optionLabel={v => (v ? short(v) : "Нет")} onChange={v => set({ rest: v })} disabled={disabled} />
+          <Select value={form.rest} options={["", ...withCur(shkIds, form.rest)]} optionLabel={v => (v ? short(v) : "Нет")} onChange={v => set({ rest: v })} disabled={disabled} />
         </Field>
         <Field label="Статус" required={!disabled}><Select value={form.status} options={recordStatuses} onChange={v => set({ status: v })} disabled={disabled} /></Field>
       </div>
@@ -1381,7 +1384,7 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
             {form.ranges.map((r, i) => (
               <tr key={i}>
                 <td className="py-1 pr-2 w-32">
-                  <Select value={r.element} options={ALLOY_RANGE_ELEMENTS.filter(e => e === r.element || !form.ranges.some(x => x.element === e))} optionLabel={short} onChange={v => setRange(i, { element: v })} disabled={disabled} />
+                  <Select value={r.element} options={withCur(shkIds, r.element).filter(e => e === r.element || !form.ranges.some(x => x.element === e))} optionLabel={short} onChange={v => setRange(i, { element: v })} disabled={disabled} />
                 </td>
                 <td className="py-1 px-2"><Input value={r.min} onChange={v => setRange(i, { min: dec(v) })} placeholder="Не задано" disabled={disabled} /></td>
                 <td className="py-1 px-2"><Input value={r.max} onChange={v => setRange(i, { max: dec(v) })} placeholder="Не задано" disabled={disabled} /></td>
@@ -1398,7 +1401,7 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
       <div>
         <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Примеси, не более, % <span className="normal-case font-normal text-gray-400">(справочно, в шихте не рассчитываются)</span></h4>
         <div className="grid grid-cols-5 gap-3">
-          {IMPURITY_KEYS.map(k => (
+          {[...shkIds, "total"].map(k => (
             <Field key={k} label={k === "total" ? "Всего, %" : `${short(k)}, %`}>
               <Input value={form.impurities[k] ?? ""} onChange={v => setForm?.(f => ({ ...f, impurities: { ...f.impurities, [k]: dec(v) } }))} placeholder="Не задано" disabled={disabled} />
             </Field>
@@ -1431,10 +1434,10 @@ function AlloyGradesPage({ onBack }: { onBack: () => void }) {
   const { toast, show, clear } = useToast();
   const [perPage, setPerPage] = usePerPage("sprav-grades", 10);
 
-  // Элементы диапазонов (Au, Ag, Pd, Pt, Cu) — в окне «Пределы» (колонка таблицы «Пределы» → «Просмотреть»)
-  const rangeEls = ALLOY_RANGE_ELEMENTS;
+  // Элементы диапазонов — в окне «Пределы» (колонка таблицы «Пределы» → «Просмотреть»)
+  const rangeEls = chemElements.map(e => e.id);
   const usedCodes = Array.from(new Set(items.flatMap(g => g.materialCodes ?? [])));
-  const usedBases = ALLOY_BASES.filter(b => items.some(g => g.base === b));
+  const usedBases = Array.from(new Set(items.map(g => g.base)));
   const filtered = items.filter(g => {
     const q = qOf(search);
     return (statusFilter === ALL || g.status === statusFilter)
@@ -1474,7 +1477,7 @@ function AlloyGradesPage({ onBack }: { onBack: () => void }) {
     ...rangeEls.map(e => ({ el: e, r: g.ranges.find(x => x.element === e) }))
       .filter(x => x.r || g.rest === x.el)
       .map(({ el, r }) => ({ key: el, label: `${chemElements.find(c => c.id === el)?.name ?? el} (${short(el)})`, min: r?.min, max: r?.max, note: g.rest === el ? "Остальное" : "" })),
-    ...IMPURITY_KEYS.filter(k => g.impurities[k] != null)
+    ...[...Object.keys(g.impurities).filter(k => k !== "total"), "total"].filter(k => g.impurities[k] != null)
       .map(k => ({ key: `imp-${k}`, label: k === "total" ? "Примеси, всего" : `Примесь ${short(k)}`, min: undefined, max: g.impurities[k], note: "не более" })),
   ];
   // Удаление: марка не выбрана ни в одном приказе на плавку и шихтовой карте
