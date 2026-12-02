@@ -1401,8 +1401,8 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
       <div>
         <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Примеси, не более, % <span className="normal-case font-normal text-gray-400">(справочно, в шихте не рассчитываются)</span></h4>
         <div className="grid grid-cols-5 gap-3">
-          {[...shkIds, "total"].map(k => (
-            <Field key={k} label={k === "total" ? "Всего, %" : `${short(k)}, %`}>
+          {shkIds.map(k => (
+            <Field key={k} label={`${short(k)}, %`}>
               <Input value={form.impurities[k] ?? ""} onChange={v => setForm?.(f => ({ ...f, impurities: { ...f.impurities, [k]: dec(v) } }))} placeholder="Не задано" disabled={disabled} />
             </Field>
           ))}
@@ -1602,7 +1602,6 @@ function AlloyGradesPage({ onBack }: { onBack: () => void }) {
               <th className="px-3 py-2 text-left font-medium">Элемент</th>
               <th className="px-3 py-2 text-right font-medium">Мин, %</th>
               <th className="px-3 py-2 text-right font-medium">Макс, %</th>
-              <th className="px-3 py-2 text-left font-medium">Примечание</th>
             </tr></thead>
             <tbody className="divide-y divide-gray-100">
               {limitRows(limitsItem).map(row => (
@@ -1610,11 +1609,10 @@ function AlloyGradesPage({ onBack }: { onBack: () => void }) {
                   <td className="px-3 py-2 text-gray-900">{row.label}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{cell(row.min)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{cell(row.max)}</td>
-                  <td className="px-3 py-2 text-gray-500">{row.note || <span className="text-gray-300">—</span>}</td>
                 </tr>
               ))}
               {limitRows(limitsItem).length === 0 && (
-                <tr><td colSpan={4} className="px-3 py-6 text-center text-gray-400">Пределы не заданы</td></tr>
+                <tr><td colSpan={3} className="px-3 py-6 text-center text-gray-400">Пределы не заданы</td></tr>
               )}
             </tbody>
           </table>
@@ -1753,26 +1751,7 @@ export function Spravochniki() {
         </button>
       </div>
 
-      <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mt-8 mb-3">Статусы</h2>
-      <div className="grid grid-cols-4 gap-4">
-        {statusDicts.map(d => (
-          <button
-            key={d.group}
-            onClick={() => open(statusSlug(d))}
-            className="bg-white rounded-xl border border-gray-200 p-5 text-left hover:shadow-md transition-all hover:border-blue-300 group"
-          >
-            <div className="w-10 h-10 mb-3 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600">
-              <CircleDot className="w-5 h-5" />
-            </div>
-            <h3 className="font-semibold text-gray-900 mb-1 group-hover:text-blue-600 transition-colors">{d.name}</h3>
-            <p className="text-sm text-gray-400">{d.items.length} значений</p>
-            <div className="flex flex-wrap gap-1 mt-2">
-              {d.items.slice(0, 4).map(i => <Badge key={i.id} label={i.name} group={d.group} />)}
-              {d.items.length > 4 && <span className="text-xs text-gray-400 self-center">+{d.items.length - 4}</span>}
-            </div>
-          </button>
-        ))}
-      </div>
+      {/* Кнопки справочников статусов скрыты; сами справочники и их логика сохранены (маршруты status-<группа>) */}
     </div>
   );
 }
