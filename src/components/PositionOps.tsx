@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Btn, Modal, Select, SearchInput, usePaged, KlassCode, probaText, useMaterialCodeLabel, NET_AU_AG } from "./ui";
-import { DMItem, PosOp, PosSnap } from "../data/mock";
+import { DMItem, MaterialCode, PosOp, PosSnap, isStoneKlass } from "../data/mock";
+import { pctFrom, gramsFrom, mainElementOf, num0, r2 } from "../data/chem";
+import { useApp } from "../store/AppContext";
 import { parseLoc } from "./DMPositionFormModal";
 
 // ── Разделение позиции склада и журнал действий (объединение / разделение) ────────
@@ -20,30 +22,25 @@ function evenRows(item: DMItem, n: number, names: string[] = []): SplitRow[] {
   const Q = item.qty;
   return Array.from({ length: n }, (_, i) => ({
     name: names[i] ?? item.name,
-    qty: Q > 0 ? String(Math.floor(Q / n) + (i < Q % n ? 1 : 0)) : "",
+    qty: Q === 1 ? "1" : Q > 0 ? String(Math.floor(Q / n) + (i < Q % n ? 1 : 0)) : "",
     lig: fmt2(Math.floor(L / n) + (i < L % n ? 1 : 0)),
   }));
 }
 
-// Чистый вес и химический состав делятся пропорционально лигатурному весу части; последняя часть — остаток,
-// поэтому сумма по частям всегда равна значению исходной позиции
-export function buildParts(item: DMItem, rows: SplitRow[]): SplitPart[] {
-  const ligs = rows.map(r => cents(num(r.lig)));
-  const total = ligs.reduce((s, x) => s + x, 0) || 1;
-  const chemKeys = Object.keys(item.chem ?? {});
-  const left = { net: cents(item.netWeight), chem: Object.fromEntries(chemKeys.map(k => [k, cents(num(String(item.chem?.[k] ?? 0)) || 0)])) as Record<string, number> };
-  return rows.map((r, i) => {
-    const last = i === rows.length - 1;
-    const share = ligs[i] / total;
-    const net = last ? left.net : Math.round(cents(item.netWeight) * share);
-    left.net -= net;
-    const chem: Record<string, string> = {};
-    for (const k of chemKeys) {
-      const v = last ? left.chem[k] : Math.round(cents(num(String(item.chem?.[k] ?? 0)) || 0) * share);
-      left.chem[k] -= v;
-      chem[k] = fmt2(v);
-    }
-    return { name: r.name.trim(), qty: item.qty > 0 ? parseInt(r.qty, 10) : 0, ligWeight: ligs[i] / 100, netWeight: net / 100, chem };
+// Химический состав части пересчитывается от её веса лигатуры по процентам элементов исходной позиции;
+// чистый вес — масса основного элемента (как в форме позиции), без состава — по пробе, иначе пропорционально лигатуре
+export function buildParts(item: DMItem, rows: SplitRow[], codes: MaterialCode[]): SplitPart[] {
+  const pct = pctFrom(item.chem, item.ligWeight);
+  const main = mainElementOf(item.metal, codes);
+  const hasChem = Object.keys(pct).length > 0;
+  return rows.map(r => {
+    const lig = cents(num(r.lig)) / 100;
+    const chem = hasChem ? gramsFrom(pct, lig) : {};
+    const net = isStoneKlass(item.klass) ? 0
+      : chem[main] ? num0(chem[main])
+      : item.proba > 0 ? r2((lig * item.proba) / 1000)
+      : item.ligWeight > 0 ? r2((item.netWeight * lig) / item.ligWeight) : 0;
+    return { name: r.name.trim(), qty: item.qty > 0 ? (item.qty === 1 ? 1 : parseInt(r.qty, 10)) : 0, ligWeight: lig, netWeight: net, chem: hasChem ? chem : {} };
   });
 }
 
@@ -57,8 +54,11 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
   onJournal: () => void;
 }) {
   const codeLabel = useMaterialCodeLabel();
+  const { materialCodes } = useApp();
   const loc = parseLoc(item.location);
   const hasQty = item.qty > 0;
+  // Позиция в единственном экземпляре (например, пакет стружки): каждая новая — тоже 1, делится только вес
+  const single = item.qty === 1;
   const [count, setCount] = useState("2");
   const [rows, setRows] = useState<SplitRow[]>(() => evenRows(item, 2));
 
@@ -77,14 +77,15 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
     const l = cents(num(r.lig));
     return {
       name: !r.name.trim(),
-      qty: hasQty && !(Number.isInteger(q) && q >= 1),
+      qty: hasQty && !single && !(Number.isInteger(q) && q >= 1),
       lig: !(l > 0),
     };
   });
   const sumQty = rows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
+  const preview = rowErr.some(e => e.lig) ? null : buildParts(item, rows, materialCodes);
   const sumLig = rows.reduce((s, r) => s + (cents(num(r.lig)) || 0), 0);
   const srcLig = cents(item.ligWeight);
-  const qtyDiff = hasQty ? item.qty - sumQty : 0;
+  const qtyDiff = hasQty && !single ? item.qty - sumQty : 0;
   const ligDiff = srcLig - sumLig;
   const errors: string[] = [];
   if (countBad) errors.push(`Количество новых позиций — целое число от 2 до ${MAX_PARTS}`);
@@ -115,7 +116,7 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
       onClose={onClose}
       footer={<>
         <Btn variant="secondary" onClick={onClose}>Отмена</Btn>
-        <Btn disabled={errors.length > 0} onClick={() => onConfirm(buildParts(item, rows))}>Подтвердить разделение</Btn>
+        <Btn disabled={errors.length > 0} onClick={() => onConfirm(buildParts(item, rows, materialCodes))}>Подтвердить разделение</Btn>
       </>}
     >
       <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 mb-4 grid grid-cols-3 gap-x-4 gap-y-2 text-sm">
@@ -143,8 +144,11 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
             <tr className="bg-gray-50 text-gray-500 text-xs border-b border-gray-200 whitespace-nowrap">
               <th className={`${th} w-10`}>№</th>
               <th className={th}>Наименование <span className="text-red-500">*</span></th>
-              <th className={`${th} w-32`}>Количество{hasQty && <span className="text-red-500"> *</span>}</th>
+              <th className={`${th} w-28`}>Количество{hasQty && !single && <span className="text-red-500"> *</span>}</th>
               <th className={`${th} w-36`}>Вес лигат. <span className="text-red-500">*</span></th>
+              <th className={th}>Код материала</th>
+              <th className={th}>Проба</th>
+              <th className={`${th} text-right`}>{NET_AU_AG}</th>
               <th className={th}>Склад</th>
               <th className={th}>Сейф</th>
               <th className={th}>Полка</th>
@@ -156,11 +160,15 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
                 <td className="px-3 py-2 text-gray-500">{i + 1}</td>
                 <td className="px-3 py-2"><input value={r.name} onChange={e => setRow(i, { name: e.target.value })} className={inputCls(rowErr[i].name)} /></td>
                 <td className="px-3 py-2">
-                  {hasQty
+                  {single ? <span className="text-gray-900" title="Позиция в единственном экземпляре — каждая новая тоже 1">1</span>
+                    : hasQty
                     ? <input inputMode="numeric" value={r.qty} onChange={e => setRow(i, { qty: e.target.value.replace(/\D/g, "") })} className={inputCls(rowErr[i].qty)} />
                     : <span className="text-gray-400">—</span>}
                 </td>
                 <td className="px-3 py-2"><input inputMode="decimal" value={r.lig} onChange={e => setRow(i, { lig: e.target.value.replace(/[^\d.,]/g, "") })} className={inputCls(rowErr[i].lig)} /></td>
+                <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{codeLabel(item.metal)}</td>
+                <td className="px-3 py-2 text-gray-600">{probaText(item.proba)}</td>
+                <td className="px-3 py-2 text-right text-gray-700" title={preview ? Object.entries(preview[i].chem).map(([k, g]) => `${k}: ${g} г`).join(", ") : undefined}>{preview ? preview[i].netWeight.toFixed(2) : "—"}</td>
                 <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{item.sklad}</td>
                 <td className="px-3 py-2 text-gray-600">{loc.seyf}</td>
                 <td className="px-3 py-2 text-gray-600">{loc.polka}</td>
@@ -170,8 +178,10 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
           <tfoot>
             <tr className="bg-gray-50 font-semibold border-t border-gray-200">
               <td colSpan={2} className="px-3 py-2 text-xs uppercase text-gray-600">Итого / исходная позиция</td>
-              <td className={`px-3 py-2 ${hasQty ? sumCls(qtyDiff !== 0) : ""}`}>{hasQty ? `${sumQty} / ${item.qty}` : "—"}</td>
+              <td className={`px-3 py-2 ${hasQty && !single ? sumCls(qtyDiff !== 0) : ""}`}>{single ? `${rows.length} × 1` : hasQty ? `${sumQty} / ${item.qty}` : "—"}</td>
               <td className={`px-3 py-2 ${sumCls(ligDiff !== 0)}`}>{fmt2(sumLig)} / {fmt2(srcLig)}</td>
+              <td colSpan={2}></td>
+              <td className="px-3 py-2 text-right">{preview ? fmt2(preview.reduce((a, x) => a + cents(x.netWeight), 0)) : "—"}</td>
               <td colSpan={3}></td>
             </tr>
           </tfoot>
@@ -179,7 +189,9 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
       </div>
 
       <p className="text-xs text-gray-500 mt-2">
-        Склад, сейф и полка переносятся из исходной позиции. Чистый вес и химический состав делятся пропорционально весу лигатуры.
+        {single ? "Позиция в единственном экземпляре: каждая новая — тоже 1 шт., делится только вес. " : ""}
+        Изменяются только наименование и вес лигатуры{hasQty && !single ? ", количество" : ""}. Код материала, класс, проба, склад, сейф и полка берутся из исходной позиции без изменений.
+        Химический состав и чистый вес пересчитываются от веса лигатуры части по процентам элементов исходной позиции (состав — во всплывающей подсказке чистого веса).
       </p>
 
       {errors.length > 0 && (
