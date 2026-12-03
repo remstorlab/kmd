@@ -1660,3 +1660,27 @@ for (const g of initialAlloyGrades) {
   g.createdAt ??= DEMO_DICT_CREATED.createdAt;
   g.createdBy ??= DEMO_DICT_CREATED.createdBy;
 }
+
+// ── Журнал действий с позициями склада (объединение / разделение) ─────────────
+// Снимок позиции на момент действия: журнал не зависит от последующих изменений склада
+export interface PosSnap {
+  id: string;
+  nomenkl: string;
+  name: string;
+  qty: number;
+  ligWeight: number;
+  netWeight: number;
+  location: string;
+}
+export interface PosOp {
+  id: string;
+  // merge: несколько позиций → одна; split: одна → несколько
+  kind: "merge" | "split";
+  sklad: string;
+  at: string;
+  by: string;
+  sources: PosSnap[];
+  results: PosSnap[];
+}
+export const posSnap = (i: { id: string; nomenkl: string; name: string; qty: number; ligWeight: number; netWeight: number; location: string }): PosSnap =>
+  ({ id: i.id, nomenkl: i.nomenkl, name: i.name, qty: i.qty, ligWeight: i.ligWeight, netWeight: i.netWeight, location: i.location });

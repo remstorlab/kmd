@@ -6,10 +6,11 @@ import {
   Field, Input, Select, MultiSelect, KlassSelect, KlassCode, MaterialCodeSelect, useMaterialCodeLabel, FileChip, Toggle, SortTh, useSort, probaText, NetAuAg, NET_AU_AG,
   CREATED_LABEL, CreatedCell, createdSortKey, useCreatedStamp, OborotValue, oborotRowCls, OBOROT_LABEL,
 } from "../components/ui";
-import { GPItem, DMItem, SDM1, SDM2, SGP, oborotOf, oborotOver } from "../data/mock";
+import { GPItem, DMItem, posSnap, SDM1, SDM2, SGP, oborotOf, oborotOver } from "../data/mock";
 import { Coins } from "lucide-react";
 import DMPositionViewModal from "../components/DMPositionViewModal";
-import DMPositionFormModal, { PrihodPosition, seyfsOf, polkasOf, formatLoc, parseLoc, NO_LOC, oborotFromForm } from "../components/DMPositionFormModal";
+import { SplitModal, OpsJournalModal, SplitPart } from "../components/PositionOps";
+import DMPositionFormModal, { useNextNomenkl, PrihodPosition, seyfsOf, polkasOf, formatLoc, parseLoc, NO_LOC, oborotFromForm } from "../components/DMPositionFormModal";
 import { useScreen } from "../router";
 
 // Позиции учёта ГП в виде позиций склада ДМ — склад один, показываются все классы.
@@ -133,7 +134,7 @@ function MoveLocationModal({ item, canMoveLoc, onClose, onSave }: { item: DMItem
 
 // Форма «Добавить позицию ДМ» с данными объединяемых позиций: массы и хим. состав суммируются,
 // массы не редактируются; остальные поля (наименование, класс, код, проба, место и т.д.) — редактируемые.
-function MergeModal({ items, onClose, onConfirm }: { items: DMItem[]; onClose: () => void; onConfirm: (p: PrihodPosition) => void }) {
+function MergeModal({ items, onClose, onConfirm, onJournal }: { items: DMItem[]; onClose: () => void; onConfirm: (p: PrihodPosition) => void; onJournal: () => void }) {
   const totalLig = items.reduce((s, i) => s + i.ligWeight, 0);
   const totalNet = items.reduce((s, i) => s + i.netWeight, 0);
   const same = <T,>(f: (i: DMItem) => T) => (items.every(i => f(i) === f(items[0])) ? f(items[0]) : undefined);
@@ -161,8 +162,9 @@ function MergeModal({ items, onClose, onConfirm }: { items: DMItem[]; onClose: (
   const { pageItems, fill: fillers, pager } = usePaged(items, "merge-items", 10);
   const header = (
     <div className="mb-4 border border-gray-200 rounded-lg overflow-hidden">
-      <div className="bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-200">
-        Объединяемые позиции ({items.length})
+      <div className="bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-200 flex items-center justify-between">
+        <span>Объединяемые позиции ({items.length})</span>
+        <Btn size="sm" variant="secondary" onClick={onJournal}>Журнал</Btn>
       </div>
       <table className="w-full text-sm tabular-nums">
         <thead><tr className="text-gray-500 text-xs border-b border-gray-200 whitespace-nowrap">
@@ -233,7 +235,8 @@ const OBOROT_LIMIT_OPT = "Предельный";
 // только в «Складских операциях» (Приход / Выдача); на экране — просмотр, смена места хранения и объединение.
 
 export function OstatokSklad({ sklad }: { sklad: string }) {
-  const { dmItems, setDmItems, gpItems, setGpItems, statusDicts } = useApp();
+  const { dmItems, setDmItems, gpItems, setGpItems, statusDicts, posOps, setPosOps } = useApp();
+  const genNomenkl = useNextNomenkl();
   // Статусы позиций — из справочника «Статусы позиций»
   const posStatuses = statusDicts.find(d => d.group === "pozicii")?.items.map(i => i.name) ?? [];
   const createdStamp = useCreatedStamp();
@@ -255,6 +258,9 @@ export function OstatokSklad({ sklad }: { sklad: string }) {
   const screen = useScreen();
   const viewItem = skladItems.find(it => it.id === screen.after("view")) ?? null;
   const showMerge = screen.has("merge");
+  // Разделение одной позиции: …/split/:id; журнал действий — поверх объединения или разделения: …/journal
+  const splitItem = skladItems.find(it => it.id === screen.after("split")) ?? null;
+  const showJournal = screen.has("journal");
   // Смена места хранения: …/mesto/:id
   const moveItem = skladItems.find(it => it.id === screen.after("mesto")) ?? null;
   // Позиция физически на складе — место хранения можно изменить
@@ -345,10 +351,32 @@ export function OstatokSklad({ sklad }: { sklad: string }) {
     };
     setDmItems(prev => [...prev.filter(it => !ids.has(it.id)), merged]);
     setGpItems(prev => prev.filter(it => !ids.has(it.id)));
+    const st = createdStamp();
+    setPosOps(prev => [...prev, { id: `op-${Date.now()}`, kind: "merge", sklad, at: st.createdAt, by: st.createdBy, sources: mergeItems.map(posSnap), results: [posSnap(merged)] }]);
     setSelected(new Set());
     screen.close("merge");
     show(`Позиции объединены: ${merged.nomenkl}`);
   };
+
+  // Разделение: исходная позиция заменяется новыми частями с новыми номенклатурными номерами; место хранения и склад — исходные
+  const doSplit = (src: DMItem, parts: SplitPart[]) => {
+    const used: string[] = [];
+    const created: DMItem[] = parts.map((p, i) => {
+      const nomenkl = genNomenkl(used);
+      used.push(nomenkl);
+      const { id: _id, nomenkl: _n, name: _nm, qty: _q, ligWeight: _l, netWeight: _w, chem: _c, parentId: _p, createdAt: _ca, createdBy: _cb, ...rest } = src;
+      return { ...rest, id: `dm-split-${Date.now()}-${i}`, nomenkl, name: p.name, qty: p.qty, ligWeight: p.ligWeight, netWeight: p.netWeight, chem: src.chem ? p.chem : undefined, ...createdStamp() };
+    });
+    setDmItems(prev => [...prev.filter(it => it.id !== src.id), ...created]);
+    setGpItems(prev => prev.filter(it => it.id !== src.id));
+    const st = createdStamp();
+    setPosOps(prev => [...prev, { id: `op-${Date.now()}`, kind: "split", sklad, at: st.createdAt, by: st.createdBy, sources: [posSnap(src)], results: created.map(posSnap) }]);
+    setSelected(new Set());
+    screen.close("split");
+    show(`Позиция ${src.nomenkl} разделена на ${created.length}: ${created.map(c => c.nomenkl).join(", ")}`);
+  };
+  // Одна кнопка: выбрано несколько позиций — объединение, одна — разделение
+  const runAction = () => (selectedItems.length >= 2 ? screen.openTop("merge") : screen.openTop("split", selectedItems[0].id));
 
   return (
     <div>
@@ -358,7 +386,7 @@ export function OstatokSklad({ sklad }: { sklad: string }) {
         breadcrumb={["Склады", `Остатки на ${sklad}`]}
         actions={
           <>
-            <Btn variant="secondary" disabled={selectedItems.length < 2} onClick={() => screen.openTop("merge")}>Объединить позиции{selectedItems.length ? ` (${selectedItems.length})` : ""}</Btn>
+            <Btn variant="secondary" disabled={selectedItems.length === 0} onClick={runAction}>Действия с позицией…{selectedItems.length ? ` (${selectedItems.length})` : ""}</Btn>
             <ExportBtn onToast={show} />
           </>
         }
@@ -462,7 +490,9 @@ export function OstatokSklad({ sklad }: { sklad: string }) {
       {moveItem && (
         <MoveLocationModal key={moveItem.id} item={moveItem} canMoveLoc={canMove(moveItem)} onClose={() => screen.close("mesto")} onSave={(loc, name) => saveLocation(moveItem, loc, name)} />
       )}
-      {showMerge && mergeItems.length >= 2 && <MergeModal items={mergeItems} onClose={() => screen.close("merge")} onConfirm={doMerge} />}
+      {showMerge && mergeItems.length >= 2 && <MergeModal items={mergeItems} onClose={() => screen.close("merge")} onConfirm={doMerge} onJournal={() => screen.open("journal")} />}
+      {splitItem && <SplitModal key={splitItem.id} item={splitItem} onClose={() => screen.close("split")} onConfirm={parts => doSplit(splitItem, parts)} onJournal={() => screen.open("journal")} />}
+      {showJournal && <OpsJournalModal ops={posOps.filter(o => o.sklad === sklad)} sklad={sklad} initialKind={screen.has("split") ? "split" : screen.has("merge") ? "merge" : "all"} onClose={() => screen.close("journal")} />}
       {toast && <Toast message={toast} onDone={clear} />}
     </div>
   );

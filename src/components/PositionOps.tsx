@@ -1,0 +1,302 @@
+import React, { useState } from "react";
+import { Btn, Modal, KlassCode, probaText, useMaterialCodeLabel, NET_AU_AG } from "./ui";
+import { DMItem, PosOp, PosSnap } from "../data/mock";
+import { parseLoc } from "./DMPositionFormModal";
+
+// ── Разделение позиции склада и журнал действий (объединение / разделение) ────────
+
+const MAX_PARTS = 20;
+const num = (v: string) => parseFloat(String(v).replace(",", "."));
+// Веса сравниваются в сотых долях грамма — без ошибок округления дробных чисел
+const cents = (v: number) => Math.round(v * 100);
+const fmt2 = (c: number) => (c / 100).toFixed(2);
+
+export interface SplitRow { name: string; qty: string; lig: string }
+export interface SplitPart { name: string; qty: number; ligWeight: number; netWeight: number; chem: Record<string, string> }
+
+// Равномерное деление: остаток (штук / сотых грамма) раздаётся по одному первым частям
+function evenRows(item: DMItem, n: number, names: string[] = []): SplitRow[] {
+  const L = cents(item.ligWeight);
+  const Q = item.qty;
+  return Array.from({ length: n }, (_, i) => ({
+    name: names[i] ?? item.name,
+    qty: Q > 0 ? String(Math.floor(Q / n) + (i < Q % n ? 1 : 0)) : "",
+    lig: fmt2(Math.floor(L / n) + (i < L % n ? 1 : 0)),
+  }));
+}
+
+// Чистый вес и химический состав делятся пропорционально лигатурному весу части; последняя часть — остаток,
+// поэтому сумма по частям всегда равна значению исходной позиции
+export function buildParts(item: DMItem, rows: SplitRow[]): SplitPart[] {
+  const ligs = rows.map(r => cents(num(r.lig)));
+  const total = ligs.reduce((s, x) => s + x, 0) || 1;
+  const chemKeys = Object.keys(item.chem ?? {});
+  const left = { net: cents(item.netWeight), chem: Object.fromEntries(chemKeys.map(k => [k, cents(num(String(item.chem?.[k] ?? 0)) || 0)])) as Record<string, number> };
+  return rows.map((r, i) => {
+    const last = i === rows.length - 1;
+    const share = ligs[i] / total;
+    const net = last ? left.net : Math.round(cents(item.netWeight) * share);
+    left.net -= net;
+    const chem: Record<string, string> = {};
+    for (const k of chemKeys) {
+      const v = last ? left.chem[k] : Math.round(cents(num(String(item.chem?.[k] ?? 0)) || 0) * share);
+      left.chem[k] -= v;
+      chem[k] = fmt2(v);
+    }
+    return { name: r.name.trim(), qty: item.qty > 0 ? parseInt(r.qty, 10) : 0, ligWeight: ligs[i] / 100, netWeight: net / 100, chem };
+  });
+}
+
+const inputCls = (bad: boolean) =>
+  `w-full px-3 py-1.5 text-sm border rounded-lg focus:outline-none focus:ring-2 ${bad ? "border-red-400 bg-red-50 focus:ring-red-300" : "border-gray-300 focus:ring-blue-500"}`;
+
+export function SplitModal({ item, onClose, onConfirm, onJournal }: {
+  item: DMItem;
+  onClose: () => void;
+  onConfirm: (parts: SplitPart[]) => void;
+  onJournal: () => void;
+}) {
+  const codeLabel = useMaterialCodeLabel();
+  const loc = parseLoc(item.location);
+  const hasQty = item.qty > 0;
+  const [count, setCount] = useState("2");
+  const [rows, setRows] = useState<SplitRow[]>(() => evenRows(item, 2));
+
+  const resize = (raw: string) => {
+    setCount(raw);
+    const n = parseInt(raw, 10);
+    if (Number.isFinite(n) && n >= 2 && n <= MAX_PARTS) setRows(prev => evenRows(item, n, prev.map(r => r.name)));
+  };
+  const nParts = parseInt(count, 10);
+  const countBad = !(nParts >= 2 && nParts <= MAX_PARTS);
+  const setRow = (i: number, p: Partial<SplitRow>) => setRows(prev => prev.map((r, j) => (j === i ? { ...r, ...p } : r)));
+
+  // ── Проверки: у каждой части заполнены поля, суммы совпадают с исходной позицией ──
+  const rowErr = rows.map(r => {
+    const q = Number(r.qty);
+    const l = cents(num(r.lig));
+    return {
+      name: !r.name.trim(),
+      qty: hasQty && !(Number.isInteger(q) && q >= 1),
+      lig: !(l > 0),
+    };
+  });
+  const sumQty = rows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
+  const sumLig = rows.reduce((s, r) => s + (cents(num(r.lig)) || 0), 0);
+  const srcLig = cents(item.ligWeight);
+  const qtyDiff = hasQty ? item.qty - sumQty : 0;
+  const ligDiff = srcLig - sumLig;
+  const errors: string[] = [];
+  if (countBad) errors.push(`Количество новых позиций — целое число от 2 до ${MAX_PARTS}`);
+  if (rowErr.some(e => e.name)) errors.push("У каждой новой позиции должно быть наименование");
+  if (rowErr.some(e => e.qty)) errors.push("Количество каждой новой позиции — целое число не меньше 1");
+  if (rowErr.some(e => e.lig)) errors.push("Вес лигатуры каждой новой позиции должен быть больше 0");
+  if (hasQty && qtyDiff !== 0) errors.push(`Сумма количества новых позиций (${sumQty}) ${qtyDiff > 0 ? "меньше" : "больше"} количества исходной позиции (${item.qty}) на ${Math.abs(qtyDiff)}`);
+  if (ligDiff !== 0) errors.push(`Сумма веса лигатуры новых позиций (${fmt2(sumLig)}) ${ligDiff > 0 ? "меньше" : "больше"} веса исходной позиции (${fmt2(srcLig)}) на ${fmt2(Math.abs(ligDiff))}`);
+
+  const attrs: [string, React.ReactNode][] = [
+    ["Номенкл. №", item.nomenkl],
+    ["Наименование", item.name],
+    ["Класс", <KlassCode value={item.klass} />],
+    ["Код материала", codeLabel(item.metal)],
+    ["Проба", probaText(item.proba)],
+    ["Количество", item.qty || "—"],
+    ["Вес лигат.", item.ligWeight.toFixed(2)],
+    [NET_AU_AG, item.netWeight.toFixed(2)],
+    ["Место хранения", `${item.sklad}, ${item.location}`],
+  ];
+  const th = "px-3 py-2 text-left font-medium";
+  const sumCls = (bad: boolean) => (bad ? "text-red-600" : "text-green-700");
+
+  return (
+    <Modal
+      wide
+      title="Разделение позиции"
+      onClose={onClose}
+      footer={<>
+        <Btn variant="secondary" onClick={onClose}>Отмена</Btn>
+        <Btn disabled={errors.length > 0} onClick={() => onConfirm(buildParts(item, rows))}>Подтвердить разделение</Btn>
+      </>}
+    >
+      <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 mb-4 grid grid-cols-3 gap-x-4 gap-y-2 text-sm">
+        {attrs.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <div className="text-xs text-gray-500">{label}</div>
+            <div className="font-medium text-gray-900 truncate">{value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-end gap-3 mb-3 flex-wrap">
+        <div className="w-56">
+          <label className="block text-xs font-medium text-gray-500 mb-1">На сколько позиций разделить</label>
+          <input type="number" min={2} max={MAX_PARTS} value={count} onChange={e => resize(e.target.value)} className={inputCls(countBad)} />
+        </div>
+        <Btn variant="secondary" onClick={() => setRows(evenRows(item, countBad ? rows.length : nParts, rows.map(r => r.name)))}>Разделить поровну</Btn>
+        <div className="flex-1" />
+        <Btn variant="secondary" onClick={onJournal}>Журнал</Btn>
+      </div>
+
+      <div className="border border-gray-200 rounded-lg overflow-hidden">
+        <table className="w-full text-sm tabular-nums">
+          <thead>
+            <tr className="bg-gray-50 text-gray-500 text-xs border-b border-gray-200 whitespace-nowrap">
+              <th className={`${th} w-10`}>№</th>
+              <th className={th}>Наименование <span className="text-red-500">*</span></th>
+              <th className={`${th} w-32`}>Количество{hasQty && <span className="text-red-500"> *</span>}</th>
+              <th className={`${th} w-36`}>Вес лигат. <span className="text-red-500">*</span></th>
+              <th className={th}>Склад</th>
+              <th className={th}>Сейф</th>
+              <th className={th}>Полка</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td className="px-3 py-2 text-gray-500">{i + 1}</td>
+                <td className="px-3 py-2"><input value={r.name} onChange={e => setRow(i, { name: e.target.value })} className={inputCls(rowErr[i].name)} /></td>
+                <td className="px-3 py-2">
+                  {hasQty
+                    ? <input inputMode="numeric" value={r.qty} onChange={e => setRow(i, { qty: e.target.value.replace(/\D/g, "") })} className={inputCls(rowErr[i].qty)} />
+                    : <span className="text-gray-400">—</span>}
+                </td>
+                <td className="px-3 py-2"><input inputMode="decimal" value={r.lig} onChange={e => setRow(i, { lig: e.target.value.replace(/[^\d.,]/g, "") })} className={inputCls(rowErr[i].lig)} /></td>
+                <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{item.sklad}</td>
+                <td className="px-3 py-2 text-gray-600">{loc.seyf}</td>
+                <td className="px-3 py-2 text-gray-600">{loc.polka}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="bg-gray-50 font-semibold border-t border-gray-200">
+              <td colSpan={2} className="px-3 py-2 text-xs uppercase text-gray-600">Итого / исходная позиция</td>
+              <td className={`px-3 py-2 ${hasQty ? sumCls(qtyDiff !== 0) : ""}`}>{hasQty ? `${sumQty} / ${item.qty}` : "—"}</td>
+              <td className={`px-3 py-2 ${sumCls(ligDiff !== 0)}`}>{fmt2(sumLig)} / {fmt2(srcLig)}</td>
+              <td colSpan={3}></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <p className="text-xs text-gray-500 mt-2">
+        Склад, сейф и полка переносятся из исходной позиции. Чистый вес и химический состав делятся пропорционально весу лигатуры.
+      </p>
+
+      {errors.length > 0 && (
+        <div className="mt-3 border border-red-200 bg-red-50 text-red-700 rounded-lg px-4 py-3 text-sm" role="alert">
+          <div className="font-medium mb-1">Разделение невозможно:</div>
+          <ul className="list-disc pl-5 space-y-0.5">{errors.map(e => <li key={e}>{e}</li>)}</ul>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// ── Журнал: слева исходные позиции, справа результат, между ними — линии связи ───
+
+const ROW_H = 64;
+const ROW_GAP = 8;
+const LINK_W = 120;
+
+function SnapCard({ s, tone }: { s: PosSnap; tone: "from" | "to" }) {
+  return (
+    <div
+      style={{ height: ROW_H }}
+      className={`border rounded-lg px-3 py-1.5 text-xs flex flex-col justify-center min-w-0 ${tone === "from" ? "border-gray-300 bg-white" : "border-blue-200 bg-blue-50"}`}
+    >
+      <div className="flex items-baseline gap-2 min-w-0">
+        <span className="font-mono font-semibold text-gray-900">{s.nomenkl}</span>
+        <span className="text-gray-700 truncate" title={s.name}>{s.name}</span>
+      </div>
+      <div className="text-gray-500 mt-0.5 truncate">
+        {s.qty ? `${s.qty} шт · ` : ""}лигат. {s.ligWeight.toFixed(2)} · чист. {s.netWeight.toFixed(2)} · {s.location}
+      </div>
+    </div>
+  );
+}
+
+function OpDiagram({ op }: { op: PosOp }) {
+  const L = op.sources;
+  const R = op.results;
+  const rows = Math.max(L.length, R.length);
+  const colH = (n: number) => n * ROW_H + (n - 1) * ROW_GAP;
+  const H = colH(rows);
+  // Короткая колонка выравнивается по центру высоты
+  const top = (n: number) => (H - colH(n)) / 2;
+  const cy = (n: number, i: number) => top(n) + i * (ROW_H + ROW_GAP) + ROW_H / 2;
+  const color = op.kind === "merge" ? "#2563eb" : "#059669";
+
+  const links: { y1: number; y2: number }[] = [];
+  if (op.kind === "merge") R.forEach((_, j) => L.forEach((_, i) => links.push({ y1: cy(L.length, i), y2: cy(R.length, j) })));
+  else L.forEach((_, i) => R.forEach((_, j) => links.push({ y1: cy(L.length, i), y2: cy(R.length, j) })));
+
+  const col = (items: PosSnap[], tone: "from" | "to") => (
+    <div className="flex-1 min-w-0" style={{ paddingTop: top(items.length) }}>
+      <div className="flex flex-col" style={{ gap: ROW_GAP }}>{items.map(s => <SnapCard key={s.id} s={s} tone={tone} />)}</div>
+    </div>
+  );
+
+  return (
+    <div className="flex items-stretch" style={{ minHeight: H }}>
+      {col(L, "from")}
+      <svg width={LINK_W} height={H} viewBox={`0 0 ${LINK_W} ${H}`} className="shrink-0" aria-hidden>
+        {links.map((l, k) => (
+          <path key={k} d={`M0,${l.y1} C${LINK_W / 2},${l.y1} ${LINK_W / 2},${l.y2} ${LINK_W},${l.y2}`} fill="none" stroke={color} strokeWidth={1.5} strokeOpacity={0.7} />
+        ))}
+        {L.map((_, i) => <circle key={`l${i}`} cx={2} cy={cy(L.length, i)} r={3.5} fill={color} />)}
+        {R.map((_, j) => <circle key={`r${j}`} cx={LINK_W - 2} cy={cy(R.length, j)} r={3.5} fill={color} />)}
+      </svg>
+      {col(R, "to")}
+    </div>
+  );
+}
+
+const fmtAt = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+};
+
+export function OpsJournalModal({ ops, sklad, initialKind, onClose }: {
+  ops: PosOp[];
+  sklad: string;
+  initialKind: "merge" | "split" | "all";
+  onClose: () => void;
+}) {
+  const [kind, setKind] = useState<"merge" | "split" | "all">(initialKind);
+  const list = ops.filter(o => kind === "all" || o.kind === kind).sort((a, b) => b.at.localeCompare(a.at));
+  const tabs: ["all" | "merge" | "split", string][] = [["all", "Все"], ["merge", "Объединения"], ["split", "Разделения"]];
+
+  return (
+    <Modal wide title={`Журнал действий с позициями — ${sklad}`} onClose={onClose} footer={<Btn variant="secondary" onClick={onClose}>Закрыть</Btn>}>
+      <div className="flex items-center gap-2 mb-4">
+        {tabs.map(([k, label]) => (
+          <button
+            key={k}
+            onClick={() => setKind(k)}
+            className={`px-3 py-1.5 text-sm rounded-lg border ${kind === k ? "bg-blue-50 border-blue-300 text-blue-700 font-medium" : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"}`}
+          >{label}</button>
+        ))}
+        <span className="text-xs text-gray-400 ml-3">Слева — позиции до действия, справа — после</span>
+      </div>
+
+      {list.length === 0 ? (
+        <div className="text-center text-sm text-gray-400 py-12">Действий пока нет</div>
+      ) : (
+        <div className="space-y-4">
+          {list.map(op => (
+            <div key={op.id} className="border border-gray-200 rounded-xl p-4">
+              <div className="flex items-center gap-3 mb-3 text-sm">
+                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${op.kind === "merge" ? "bg-blue-50 text-blue-700" : "bg-green-50 text-green-700"}`}>
+                  {op.kind === "merge" ? `Объединение: ${op.sources.length} → 1` : `Разделение: 1 → ${op.results.length}`}
+                </span>
+                <span className="text-gray-700">{fmtAt(op.at)}</span>
+                <span className="text-gray-500">{op.by}</span>
+              </div>
+              <OpDiagram op={op} />
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+}

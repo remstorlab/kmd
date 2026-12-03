@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { matchPage, pagePath, LOGIN_PATH } from "../router";
 import {
-  GPItem, DMItem, SkladDoc, Operation, ShihtovayaKarta, PrikazPlavka,
+  GPItem, DMItem, PosOp, SkladDoc, Operation, ShihtovayaKarta, PrikazPlavka,
   Podotchetnik, AppUser, Role, LogEntry, SecurityPolicy, StorageLocation, ChemElement, MaterialCode, StatusDict, AlloyGrade,
   initialGPItems, initialDMItems, initialSkladDocs, initialVydachaDocs,
   initialOperations, initialShihtovyeKarty, initialPrikazy, initialPodotchetniki,
@@ -202,6 +202,8 @@ interface AppCtx {
   gpItems: GPItem[];
   setGpItems: React.Dispatch<React.SetStateAction<GPItem[]>>;
   dmItems: DMItem[];
+  posOps: PosOp[];
+  setPosOps: React.Dispatch<React.SetStateAction<PosOp[]>>;
   setDmItems: React.Dispatch<React.SetStateAction<DMItem[]>>;
   skladDocs: SkladDoc[];
   setSkladDocs: React.Dispatch<React.SetStateAction<SkladDoc[]>>;
@@ -330,6 +332,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [gpItems, setGpItems] = useState(initialGPItems);
   const [dmItems, setDmItems] = useState(initialDMItems);
+  const [posOps, setPosOps] = useState<PosOp[]>([]);
   const [skladDocs, setSkladDocs] = useState(initialSkladDocs);
   const [vydachaDocs, setVydachaDocs] = useState(initialVydachaDocs);
   const [operations, setOperations] = useState(initialOperations);
@@ -357,6 +360,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       page, pageParams, navigate,
       gpItems, setGpItems,
       dmItems, setDmItems,
+      posOps, setPosOps,
       skladDocs, setSkladDocs,
       vydachaDocs, setVydachaDocs,
       operations, setOperations,
