@@ -385,7 +385,7 @@ export function OstatokSklad({ sklad }: { sklad: string }) {
         breadcrumb={["Склады", `Остатки на ${sklad}`]}
         actions={
           <>
-            <Btn variant="secondary" disabled={selectedItems.length === 0} onClick={runAction}>Действия с позицией…{selectedItems.length ? ` (${selectedItems.length})` : ""}</Btn>
+            <Btn variant="secondary" disabled={selectedItems.length === 0} onClick={runAction}>Действие с позицией…{selectedItems.length ? ` (${selectedItems.length})` : ""}</Btn>
             <ExportBtn onToast={show} />
           </>
         }
