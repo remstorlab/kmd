@@ -1684,3 +1684,40 @@ export interface PosOp {
 }
 export const posSnap = (i: { id: string; nomenkl: string; name: string; qty: number; ligWeight: number; netWeight: number; location: string }): PosSnap =>
   ({ id: i.id, nomenkl: i.nomenkl, name: i.name, qty: i.qty, ligWeight: i.ligWeight, netWeight: i.netWeight, location: i.location });
+
+// Демо-журнал действий с позициями складов СДМ №1 / СДМ №2
+function buildDemoPosOps(): PosOp[] {
+  const names = ["Слиток Au 999,9", "Лом серебра Ag 925", "Пластина Pd 999", "Гранулы Ag 999", "Проволока Au 585", "Сплав СрМ 925", "Лигатура Au-Cu", "Прутки Pt 950"];
+  const users = ["Иванов И.И.", "Петрова А.С.", "Сидоров К.Н.", "Ахметова Д.Р."];
+  const parts = [2, 3, 2, 4, 3, 2, 2, 3];
+  let nom = 5015000;
+  const snap = (name: string, qty: number, lig: number, net: number, loc: string): PosSnap =>
+    ({ id: `demo-${nom}`, nomenkl: String(nom++), name, qty, ligWeight: +lig.toFixed(2), netWeight: +net.toFixed(2), location: loc });
+  const ops: PosOp[] = [];
+  for (let i = 0; i < 26; i++) {
+    const kind: PosOp["kind"] = i % 3 === 2 ? "split" : "merge";
+    const sklad = i % 2 ? SDM2 : SDM1;
+    const n = parts[i % parts.length];
+    const loc = `Сейф №${(i % 3) + 1}, Полка ${(i % 4) + 1}`;
+    const base = names[i % names.length];
+    const at = new Date(Date.UTC(2026, 10, 28 - i, 6 + (i % 7), (i * 13) % 60)).toISOString();
+    let sources: PosSnap[], results: PosSnap[];
+    if (kind === "merge") {
+      sources = Array.from({ length: n }, (_, k) => snap(`${base}, партия ${k + 1}`, 2 + ((i + k) % 4), 40 + ((i * 7 + k * 11) % 90) + 0.35 * k, 35 + ((i * 5 + k * 9) % 80), loc));
+      const sum = (f: (s: PosSnap) => number) => sources.reduce((a, s) => a + f(s), 0);
+      results = [snap(base, sum(s => s.qty), sum(s => s.ligWeight), sum(s => s.netWeight), loc)];
+    } else {
+      const qty = n * 2 + (i % 3), lig = 150 + (i * 17) % 200, net = lig * 0.9;
+      sources = [snap(`${base}, общая партия`, qty, lig, net, loc)];
+      results = Array.from({ length: n }, (_, k) => {
+        const last = k === n - 1;
+        const q = last ? qty - Math.floor(qty / n) * (n - 1) : Math.floor(qty / n);
+        const l = last ? lig - +(lig / n).toFixed(2) * (n - 1) : +(lig / n).toFixed(2);
+        return snap(`${base}, часть ${k + 1}`, q, l, l * 0.9, loc);
+      });
+    }
+    ops.push({ id: `demo-op-${i}`, kind, sklad, at, by: users[i % users.length], sources, results });
+  }
+  return ops;
+}
+export const initialPosOps: PosOp[] = buildDemoPosOps();

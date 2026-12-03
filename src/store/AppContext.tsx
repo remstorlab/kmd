@@ -6,7 +6,7 @@ import {
   Podotchetnik, AppUser, Role, LogEntry, SecurityPolicy, StorageLocation, ChemElement, MaterialCode, StatusDict, AlloyGrade,
   initialGPItems, initialDMItems, initialSkladDocs, initialVydachaDocs,
   initialOperations, initialShihtovyeKarty, initialPrikazy, initialPodotchetniki,
-  initialUsers, initialRoles, initialLogs, initialSecurityPolicy, initialStorageLocations, initialChemElements, initialMaterialCodes, setOborotLimits, initialStatusDicts, initialAlloyGrades,
+  initialPosOps, initialUsers, initialRoles, initialLogs, initialSecurityPolicy, initialStorageLocations, initialChemElements, initialMaterialCodes, setOborotLimits, initialStatusDicts, initialAlloyGrades,
 } from "../data/mock";
 
 export type Page =
@@ -332,7 +332,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const [gpItems, setGpItems] = useState(initialGPItems);
   const [dmItems, setDmItems] = useState(initialDMItems);
-  const [posOps, setPosOps] = useState<PosOp[]>([]);
+  const [posOps, setPosOps] = useState<PosOp[]>(initialPosOps);
   const [skladDocs, setSkladDocs] = useState(initialSkladDocs);
   const [vydachaDocs, setVydachaDocs] = useState(initialVydachaDocs);
   const [operations, setOperations] = useState(initialOperations);

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Btn, Modal, KlassCode, probaText, useMaterialCodeLabel, NET_AU_AG } from "./ui";
+import { Btn, Modal, Select, SearchInput, usePaged, KlassCode, probaText, useMaterialCodeLabel, NET_AU_AG } from "./ui";
 import { DMItem, PosOp, PosSnap } from "../data/mock";
 import { parseLoc } from "./DMPositionFormModal";
 
@@ -263,27 +263,61 @@ export function OpsJournalModal({ ops, sklad, initialKind, onClose }: {
   onClose: () => void;
 }) {
   const [kind, setKind] = useState<"merge" | "split" | "all">(initialKind);
-  const list = ops.filter(o => kind === "all" || o.kind === kind).sort((a, b) => b.at.localeCompare(a.at));
+  const [search, setSearch] = useState("");
+  const [user, setUser] = useState("Все");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const users = Array.from(new Set(ops.map(o => o.by))).sort();
+  const q = search.trim().toLowerCase();
+  const list = ops
+    .filter(o => kind === "all" || o.kind === kind)
+    .filter(o => user === "Все" || o.by === user)
+    .filter(o => (!from || o.at.slice(0, 10) >= from) && (!to || o.at.slice(0, 10) <= to))
+    .filter(o => !q || [...o.sources, ...o.results].some(x => x.nomenkl.includes(q) || x.name.toLowerCase().includes(q)) || o.by.toLowerCase().includes(q))
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const { pageItems, setPage, pager } = usePaged(list, "ops-journal", 5);
   const tabs: ["all" | "merge" | "split", string][] = [["all", "Все"], ["merge", "Объединения"], ["split", "Разделения"]];
+  const reset = () => { setKind("all"); setSearch(""); setUser("Все"); setFrom(""); setTo(""); setPage(1); };
+  const f = (fn: () => void) => { fn(); setPage(1); };
+  const dateCls = "px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
 
   return (
-    <Modal wide title={`Журнал действий с позициями — ${sklad}`} onClose={onClose} footer={<Btn variant="secondary" onClick={onClose}>Закрыть</Btn>}>
+    <Modal wide fixedHeight title={`Журнал действий с позициями — ${sklad}`} onClose={onClose} footer={<Btn variant="secondary" onClick={onClose}>Закрыть</Btn>}>
+      <div className="flex items-end gap-3 flex-wrap mb-3">
+        <div className="flex-1 min-w-56">
+          <label className="block text-xs font-medium text-gray-500 mb-1">Поиск</label>
+          <SearchInput value={search} onChange={v => f(() => setSearch(v))} placeholder="Номенкл. №, наименование, пользователь" />
+        </div>
+        <div className="w-44">
+          <label className="block text-xs font-medium text-gray-500 mb-1">Пользователь</label>
+          <Select value={user} options={["Все", ...users]} onChange={v => f(() => setUser(v))} />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-gray-500 mb-1">Дата с</label>
+          <input type="date" value={from} onChange={e => f(() => setFrom(e.target.value))} className={dateCls} />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-gray-500 mb-1">по</label>
+          <input type="date" value={to} onChange={e => f(() => setTo(e.target.value))} className={dateCls} />
+        </div>
+        <button onClick={reset} className="px-4 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">Сбросить</button>
+      </div>
       <div className="flex items-center gap-2 mb-4">
         {tabs.map(([k, label]) => (
           <button
             key={k}
-            onClick={() => setKind(k)}
+            onClick={() => f(() => setKind(k))}
             className={`px-3 py-1.5 text-sm rounded-lg border ${kind === k ? "bg-blue-50 border-blue-300 text-blue-700 font-medium" : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"}`}
-          >{label}</button>
+          >{label} <span className="text-xs text-gray-400">{ops.filter(o => k === "all" || o.kind === k).length}</span></button>
         ))}
         <span className="text-xs text-gray-400 ml-3">Слева — позиции до действия, справа — после</span>
       </div>
 
       {list.length === 0 ? (
-        <div className="text-center text-sm text-gray-400 py-12">Действий пока нет</div>
+        <div className="text-center text-sm text-gray-400 py-12">Ничего не найдено</div>
       ) : (
         <div className="space-y-4">
-          {list.map(op => (
+          {pageItems.map(op => (
             <div key={op.id} className="border border-gray-200 rounded-xl p-4">
               <div className="flex items-center gap-3 mb-3 text-sm">
                 <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${op.kind === "merge" ? "bg-blue-50 text-blue-700" : "bg-green-50 text-green-700"}`}>
@@ -297,6 +331,7 @@ export function OpsJournalModal({ ops, sklad, initialKind, onClose }: {
           ))}
         </div>
       )}
+      <div className="mt-4 border border-gray-200 rounded-lg">{pager}</div>
     </Modal>
   );
 }
