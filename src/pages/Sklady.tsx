@@ -9,7 +9,7 @@ import {
 import { GPItem, DMItem, posSnap, SDM1, SDM2, SGP, oborotOf, oborotOver } from "../data/mock";
 import { Coins } from "lucide-react";
 import DMPositionViewModal from "../components/DMPositionViewModal";
-import { SplitModal, OpsJournalModal, SplitPart } from "../components/PositionOps";
+import { SplitModal, OpsJournalModal, SplitPart, partItem } from "../components/PositionOps";
 import DMPositionFormModal, { useNextNomenkl, PrihodPosition, seyfsOf, polkasOf, formatLoc, parseLoc, NO_LOC, oborotFromForm } from "../components/DMPositionFormModal";
 import { useScreen } from "../router";
 
@@ -364,8 +364,7 @@ export function OstatokSklad({ sklad }: { sklad: string }) {
     const created: DMItem[] = parts.map((p, i) => {
       const nomenkl = genNomenkl(used);
       used.push(nomenkl);
-      const { id: _id, nomenkl: _n, name: _nm, qty: _q, ligWeight: _l, netWeight: _w, chem: _c, parentId: _p, createdAt: _ca, createdBy: _cb, ...rest } = src;
-      return { ...rest, id: `dm-split-${Date.now()}-${i}`, nomenkl, name: p.name, qty: p.qty, ligWeight: p.ligWeight, netWeight: p.netWeight, chem: src.chem ? p.chem : undefined, ...createdStamp() };
+      return { ...partItem(src, p, `dm-split-${Date.now()}-${i}`, nomenkl), ...createdStamp() };
     });
     setDmItems(prev => [...prev.filter(it => it.id !== src.id), ...created]);
     setGpItems(prev => prev.filter(it => it.id !== src.id));

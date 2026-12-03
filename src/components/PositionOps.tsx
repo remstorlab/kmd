@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { Btn, Modal, Select, SearchInput, usePaged, KlassCode, probaText, useMaterialCodeLabel, NET_AU_AG } from "./ui";
-import { DMItem, MaterialCode, PosOp, PosSnap, isStoneKlass } from "../data/mock";
+import { Btn, Modal, Select, SearchInput, usePaged, KlassCode, probaText, useMaterialCodeLabel, NET_AU_AG, EyeIcon, OborotValue, OBOROT_LABEL } from "./ui";
+import { DMItem, MaterialCode, PosOp, PosSnap, SGP, isStoneKlass, oborotOf } from "../data/mock";
 import { pctFrom, gramsFrom, mainElementOf, num0, r2 } from "../data/chem";
 import { useApp } from "../store/AppContext";
-import { parseLoc } from "./DMPositionFormModal";
+import DMPositionViewModal from "./DMPositionViewModal";
+import { parseLoc, formatLoc, seyfsOf, polkasOf, useNextNomenkl, NO_LOC } from "./DMPositionFormModal";
 
 // ── Разделение позиции склада и журнал действий (объединение / разделение) ────────
 
@@ -13,15 +14,19 @@ const num = (v: string) => parseFloat(String(v).replace(",", "."));
 const cents = (v: number) => Math.round(v * 100);
 const fmt2 = (c: number) => (c / 100).toFixed(2);
 
-export interface SplitRow { name: string; qty: string; lig: string }
-export interface SplitPart { name: string; qty: number; ligWeight: number; netWeight: number; chem: Record<string, string> }
+export interface SplitRow { name: string; qty: string; lig: string; seyf: string; polka: string }
+export interface SplitPart { name: string; qty: number; ligWeight: number; netWeight: number; chem: Record<string, string>; location: string }
 
 // Равномерное деление: остаток (штук / сотых грамма) раздаётся по одному первым частям
-function evenRows(item: DMItem, n: number, names: string[] = []): SplitRow[] {
+// Наименование, сейф и полка уже заполненных строк сохраняются, новые берут значения исходной позиции
+function evenRows(item: DMItem, n: number, prev: SplitRow[] = []): SplitRow[] {
+  const loc = parseLoc(item.location);
   const L = cents(item.ligWeight);
   const Q = item.qty;
   return Array.from({ length: n }, (_, i) => ({
-    name: names[i] ?? item.name,
+    name: prev[i]?.name ?? item.name,
+    seyf: prev[i]?.seyf ?? loc.seyf,
+    polka: prev[i]?.polka ?? loc.polka,
     qty: Q === 1 ? "1" : Q > 0 ? String(Math.floor(Q / n) + (i < Q % n ? 1 : 0)) : "",
     lig: fmt2(Math.floor(L / n) + (i < L % n ? 1 : 0)),
   }));
@@ -40,8 +45,15 @@ export function buildParts(item: DMItem, rows: SplitRow[], codes: MaterialCode[]
       : chem[main] ? num0(chem[main])
       : item.proba > 0 ? r2((lig * item.proba) / 1000)
       : item.ligWeight > 0 ? r2((item.netWeight * lig) / item.ligWeight) : 0;
-    return { name: r.name.trim(), qty: item.qty > 0 ? (item.qty === 1 ? 1 : parseInt(r.qty, 10)) : 0, ligWeight: lig, netWeight: net, chem: hasChem ? chem : {} };
+    return { name: r.name.trim(), qty: item.qty > 0 ? (item.qty === 1 ? 1 : parseInt(r.qty, 10)) : 0, ligWeight: lig, netWeight: net, chem: hasChem ? chem : {}, location: formatLoc(r.seyf, r.polka) };
   });
+}
+
+// Новая позиция склада из части: все атрибуты исходной (код материала, класс, проба, оборот, заказчик…), кроме изменённых
+export function partItem(src: DMItem, p: SplitPart, id: string, nomenkl: string): DMItem {
+  const { id: _id, nomenkl: _n, name: _nm, qty: _q, ligWeight: _l, netWeight: _w, chem: _c, location: _loc, parentId: _p, createdAt: _ca, createdBy: _cb, ...rest } = src;
+  const ob = oborotOf(src);
+  return { ...rest, id, nomenkl, name: p.name, qty: p.qty, ligWeight: p.ligWeight, netWeight: p.netWeight, location: p.location, chem: src.chem ? p.chem : undefined, ...(ob ? { oborot: ob } : {}) };
 }
 
 const inputCls = (bad: boolean) =>
@@ -55,7 +67,12 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
 }) {
   const codeLabel = useMaterialCodeLabel();
   const { materialCodes } = useApp();
-  const loc = parseLoc(item.location);
+  const { storageLocations: locs } = useApp();
+  const genNomenkl = useNextNomenkl();
+  const [viewIdx, setViewIdx] = useState<number | null>(null);
+  // Сейф и полка новых позиций — из справочника «Места хранения»; на СГП мест хранения нет
+  const seyfs = item.sklad === SGP ? [] : seyfsOf(locs, item.sklad);
+  const withCur = (opts: string[], cur: string) => (opts.includes(cur) ? opts : [cur, ...opts]);
   const hasQty = item.qty > 0;
   // Позиция в единственном экземпляре (например, пакет стружки): каждая новая — тоже 1, делится только вес
   const single = item.qty === 1;
@@ -65,7 +82,7 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
   const resize = (raw: string) => {
     setCount(raw);
     const n = parseInt(raw, 10);
-    if (Number.isFinite(n) && n >= 2 && n <= MAX_PARTS) setRows(prev => evenRows(item, n, prev.map(r => r.name)));
+    if (Number.isFinite(n) && n >= 2 && n <= MAX_PARTS) setRows(prev => evenRows(item, n, prev));
   };
   const nParts = parseInt(count, 10);
   const countBad = !(nParts >= 2 && nParts <= MAX_PARTS);
@@ -81,6 +98,7 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
       lig: !(l > 0),
     };
   });
+  const changeSeyf = (i: number, seyf: string) => setRow(i, { seyf, polka: polkasOf(locs, item.sklad, seyf)[0] ?? NO_LOC });
   const sumQty = rows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
   const preview = rowErr.some(e => e.lig) ? null : buildParts(item, rows, materialCodes);
   const sumLig = rows.reduce((s, r) => s + (cents(num(r.lig)) || 0), 0);
@@ -133,7 +151,7 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
           <label className="block text-xs font-medium text-gray-500 mb-1">На сколько позиций разделить</label>
           <input type="number" min={2} max={MAX_PARTS} value={count} onChange={e => resize(e.target.value)} className={inputCls(countBad)} />
         </div>
-        <Btn variant="secondary" onClick={() => setRows(evenRows(item, countBad ? rows.length : nParts, rows.map(r => r.name)))}>Разделить поровну</Btn>
+        <Btn variant="secondary" onClick={() => setRows(prev => evenRows(item, countBad ? rows.length : nParts, prev.map(r => ({ ...r, qty: "", lig: "" }))))}>Разделить поровну</Btn>
         <div className="flex-1" />
         <Btn variant="secondary" onClick={onJournal}>Журнал</Btn>
       </div>
@@ -149,9 +167,11 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
               <th className={th}>Код материала</th>
               <th className={th}>Проба</th>
               <th className={`${th} text-right`}>{NET_AU_AG}</th>
+              <th className={th}>{OBOROT_LABEL}</th>
               <th className={th}>Склад</th>
               <th className={th}>Сейф</th>
               <th className={th}>Полка</th>
+              <th className="w-10"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -169,9 +189,15 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
                 <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{codeLabel(item.metal)}</td>
                 <td className="px-3 py-2 text-gray-600">{probaText(item.proba)}</td>
                 <td className="px-3 py-2 text-right text-gray-700" title={preview ? Object.entries(preview[i].chem).map(([k, g]) => `${k}: ${g} г`).join(", ") : undefined}>{preview ? preview[i].netWeight.toFixed(2) : "—"}</td>
+                <td className="px-3 py-2"><OborotValue value={oborotOf(item)} code={item.metal} /></td>
                 <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{item.sklad}</td>
-                <td className="px-3 py-2 text-gray-600">{loc.seyf}</td>
-                <td className="px-3 py-2 text-gray-600">{loc.polka}</td>
+                <td className="px-3 py-2 w-28">
+                  {seyfs.length ? <Select value={r.seyf} options={withCur(seyfs, r.seyf)} onChange={v => changeSeyf(i, v)} /> : <span className="text-gray-600">{r.seyf}</span>}
+                </td>
+                <td className="px-3 py-2 w-28">
+                  {seyfs.length ? <Select value={r.polka} options={withCur(polkasOf(locs, item.sklad, r.seyf), r.polka)} onChange={v => setRow(i, { polka: v })} /> : <span className="text-gray-600">{r.polka}</span>}
+                </td>
+                <td className="px-3 py-2"><EyeIcon onClick={() => setViewIdx(i)} /></td>
               </tr>
             ))}
           </tbody>
@@ -182,7 +208,7 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
               <td className={`px-3 py-2 ${sumCls(ligDiff !== 0)}`}>{fmt2(sumLig)} / {fmt2(srcLig)}</td>
               <td colSpan={2}></td>
               <td className="px-3 py-2 text-right">{preview ? fmt2(preview.reduce((a, x) => a + cents(x.netWeight), 0)) : "—"}</td>
-              <td colSpan={3}></td>
+              <td colSpan={5}></td>
             </tr>
           </tfoot>
         </table>
@@ -190,7 +216,7 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
 
       <p className="text-xs text-gray-500 mt-2">
         {single ? "Позиция в единственном экземпляре: каждая новая — тоже 1 шт., делится только вес. " : ""}
-        Изменяются только наименование и вес лигатуры{hasQty && !single ? ", количество" : ""}. Код материала, класс, проба, склад, сейф и полка берутся из исходной позиции без изменений.
+        Изменяются наименование, вес лигатуры{hasQty && !single ? ", количество" : ""}, сейф и полка. Код материала, класс, проба, оборот и склад берутся из исходной позиции без изменений.
         Химический состав и чистый вес пересчитываются от веса лигатуры части по процентам элементов исходной позиции (состав — во всплывающей подсказке чистого веса).
       </p>
 
@@ -200,6 +226,11 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
           <ul className="list-disc pl-5 space-y-0.5">{errors.map(e => <li key={e}>{e}</li>)}</ul>
         </div>
       )}
+      {viewIdx !== null && preview && (() => {
+        const used: string[] = [];
+        const noms = preview.map(() => { const n = genNomenkl(used); used.push(n); return n; });
+        return <DMPositionViewModal item={partItem(item, preview[viewIdx], `preview-${viewIdx}`, noms[viewIdx])} onClose={() => setViewIdx(null)} />;
+      })()}
     </Modal>
   );
 }
