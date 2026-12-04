@@ -1345,21 +1345,16 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
   const set = (patch: Partial<GradeForm>) => setForm?.(f => ({ ...f, ...patch }));
   const setRange = (i: number, patch: Partial<RangeForm>) => setForm?.(f => ({ ...f, ranges: f.ranges.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
   const dec = (v: string) => v.replace(/[^\d.,]/g, "");
-  // Списки полей — элементы справочника «Химический состав» с признаком «Отображать в ШК»; уже выбранное значение остаётся в списке
+  // Списки полей — по признакам справочника «Химический состав» (уже выбранное значение остаётся в списке):
+  // «Основа» — «Отображать в ДМ»; «Остальное» и поля примесей — «Отображать в ШК»;
+  // «Элемент» диапазона — «Отображать в ШК» или «Отображать в ДМ»
   const shkIds = chemElements.filter(e => e.showShk).map(e => e.id);
+  const rangeIds = chemElements.filter(e => e.showShk || e.showDm).map(e => e.id);
   const withCur = (ids: string[], cur: string) => (cur && !ids.includes(cur) ? [cur, ...ids] : ids);
-  const baseOptions = Array.from(new Set([...chemElements.filter(e => e.showShk).map(e => e.shortName), ...(form.base ? [form.base] : [])]));
-  const freeEl = shkIds.find(e => !form.ranges.some(r => r.element === e));
-  // Примеси — любые элементы справочника «Химический состав», кроме элементов с диапазоном и элемента-остатка
-  const long = (id: string) => { const e = chemElements.find(x => x.id === id); return e ? `${e.shortName} — ${e.name}` : id.toUpperCase(); };
-  const impEls = Object.keys(form.impurities).filter(k => k !== "total");
-  const impAllowed = chemElements.map(e => e.id).filter(e => e !== form.rest && !form.ranges.some(r => r.element === e));
-  const impOptions = (cur: string) => withCur(impAllowed.filter(e => e === cur || !impEls.includes(e)), cur);
-  const freeImp = impAllowed.find(e => !impEls.includes(e));
-  // Смена элемента примеси — с сохранением значения и порядка строк
-  const renameImp = (from: string, to: string) => setForm?.(f => ({
-    ...f, impurities: Object.fromEntries(Object.entries(f.impurities).map(([k, v]) => [k === from ? to : k, v])),
-  }));
+  const baseOptions = Array.from(new Set([...chemElements.filter(e => e.showDm).map(e => e.shortName), ...(form.base ? [form.base] : [])]));
+  const freeEl = rangeIds.find(e => !form.ranges.some(r => r.element === e));
+  // Поля примесей: элементы «Отображать в ШК» + элементы, для которых в марке уже задана примесь
+  const impEls = [...shkIds, ...Object.keys(form.impurities).filter(k => k !== "total" && !shkIds.includes(k) && form.impurities[k]?.trim())];
   const recordStatuses = useRecordStatuses();
   return (
     <div className="space-y-4">
@@ -1394,7 +1389,7 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
             {form.ranges.map((r, i) => (
               <tr key={i}>
                 <td className="py-1 pr-2 w-32">
-                  <Select value={r.element} options={withCur(shkIds, r.element).filter(e => e === r.element || !form.ranges.some(x => x.element === e))} optionLabel={short} onChange={v => setRange(i, { element: v })} disabled={disabled} />
+                  <Select value={r.element} options={withCur(rangeIds, r.element).filter(e => e === r.element || !form.ranges.some(x => x.element === e))} optionLabel={short} onChange={v => setRange(i, { element: v })} disabled={disabled} />
                 </td>
                 <td className="py-1 px-2"><Input value={r.min} onChange={v => setRange(i, { min: dec(v) })} placeholder="Не задано" disabled={disabled} /></td>
                 <td className="py-1 px-2"><Input value={r.max} onChange={v => setRange(i, { max: dec(v) })} placeholder="Не задано" disabled={disabled} /></td>
@@ -1409,38 +1404,15 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
       </div>
 
       <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
-        <div className="flex items-center justify-between mb-2">
-          <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Примеси, не более, %</h4>
-          {!disabled && freeImp && (
-            <Btn size="sm" variant="secondary" onClick={() => setForm?.(f => ({ ...f, impurities: { ...f.impurities, [freeImp]: "" } }))}><Plus className="w-4 h-4" />Добавить примесь</Btn>
-          )}
-        </div>
-        {impEls.length === 0 ? (
-          <p className="text-sm text-gray-400 py-1">Примеси не заданы</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead><tr className="text-xs text-gray-500">
-              <th className="py-1 pr-2 text-left font-medium">Элемент</th>
-              <th className="py-1 px-2 text-left font-medium">Не более, %</th>
-              {!disabled && <th className="w-8"></th>}
-            </tr></thead>
-            <tbody>
-              {impEls.map((k, i) => (
-                <tr key={`${k}-${i}`}>
-                  <td className="py-1 pr-2 w-48">
-                    <Select value={k} options={impOptions(k)} optionLabel={long} onChange={v => renameImp(k, v)} disabled={disabled} />
-                  </td>
-                  <td className="py-1 px-2"><Input value={form.impurities[k] ?? ""} onChange={v => setForm?.(f => ({ ...f, impurities: { ...f.impurities, [k]: dec(v) } }))} placeholder="Не задано" disabled={disabled} /></td>
-                  {!disabled && <td className="py-1 text-center">
-                    <button onClick={() => setForm?.(f => ({ ...f, impurities: Object.fromEntries(Object.entries(f.impurities).filter(([x]) => x !== k)) }))} className="text-gray-400 hover:text-red-500" title="Убрать"><X className="w-3.5 h-3.5" /></button>
-                  </td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <div className="grid grid-cols-3 gap-3 mt-2">
-          <Field label="Примеси, всего, не более, %">
+        <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Примеси, %</h4>
+        {/* Поля ввода — сразу по элементам с признаком «Отображать в ШК» */}
+        <div className="grid grid-cols-5 gap-3">
+          {impEls.map(k => (
+            <Field key={k} label={`${short(k)}, %`}>
+              <Input value={form.impurities[k] ?? ""} onChange={v => setForm?.(f => ({ ...f, impurities: { ...f.impurities, [k]: dec(v) } }))} placeholder="Не задано" disabled={disabled} />
+            </Field>
+          ))}
+          <Field label="Всего, %">
             <Input value={form.impurities.total ?? ""} onChange={v => setForm?.(f => ({ ...f, impurities: { ...f.impurities, total: dec(v) } }))} placeholder="Не задано" disabled={disabled} />
           </Field>
         </div>

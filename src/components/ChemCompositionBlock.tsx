@@ -33,7 +33,8 @@ export default function ChemCompositionBlock({ value, onChange, disabled = false
   const chem = value ?? {};
   const percent: ChemPercent = percentOnly ? chem : pct ?? (calc ? pctFrom(chem, lig) : {});
   const inComp = (id: string) => !!chem[id] || !!percent[id];
-  const shown = chemElements.filter(e => (scope === "shk" ? e.showShk : e.showDm) || ((calc || percentOnly) && inComp(e.id)));
+  // Шихтовая карта (доп. материал): элементы «Отображать в ШК» и «Отображать в ДМ» (Au, Ag — с признаком ДМ)
+  const shown = chemElements.filter(e => (scope === "shk" ? e.showShk || e.showDm : e.showDm) || ((calc || percentOnly) && inComp(e.id)));
 
   const set = (rec: Record<string, string>, id: string, v: string) => {
     const next = { ...rec };

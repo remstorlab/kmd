@@ -1326,7 +1326,8 @@ export const STRUZHKA_KLASS = "Стружка";
 // --- Марки сплавов ---
 // Основа марки — металл, по которому подбирается состав; диапазоны элементов — норма, с которой сверяется шихта.
 // Основа — краткое наименование элемента справочника «Химический состав». Списки для полей «Основа», «Остальное»,
-// диапазонов элементов строятся из элементов с признаком «Отображать в ШК» (showShk); примеси — любые элементы справочника.
+// «Основа» — элементы «Отображать в ДМ» (showDm); «Остальное» и поля примесей — «Отображать в ШК» (showShk);
+// элемент диапазона — «Отображать в ШК» или «Отображать в ДМ».
 // Примеси марки выводятся колонками «Содержание в чистоте, г» шихтовой карты, если есть в материалах (shkColumns)
 export type AlloyBase = string;
 
@@ -1604,18 +1605,18 @@ export interface ChemElement {
 export type ChemComposition = Record<string, string>;
 
 export const initialChemElements: ChemElement[] = [
-  { id: "au", name: "Золото", shortName: "Au", showDm: true, showShk: true },
-  { id: "ag", name: "Серебро", shortName: "Ag", showDm: true, showShk: true },
+  { id: "au", name: "Золото", shortName: "Au", showDm: true, showShk: false },
+  { id: "ag", name: "Серебро", shortName: "Ag", showDm: true, showShk: false },
   { id: "pd", name: "Палладий", shortName: "Pd", showDm: true, showShk: true },
   { id: "rh", name: "Родий", shortName: "Rh", showDm: false, showShk: false },
   { id: "pt", name: "Платина", shortName: "Pt", showDm: true, showShk: false },
   { id: "ir", name: "Иридий", shortName: "Ir", showDm: false, showShk: false },
   { id: "cu", name: "Медь", shortName: "Cu", showDm: true, showShk: true },
   { id: "p", name: "Фосфор", shortName: "P", showDm: false, showShk: true },
-  { id: "fe", name: "Железо", shortName: "Fe", showDm: false, showShk: false },
-  { id: "pb", name: "Свинец", shortName: "Pb", showDm: false, showShk: false },
-  { id: "sb", name: "Сурьма", shortName: "Sb", showDm: false, showShk: false },
-  { id: "bi", name: "Висмут", shortName: "Bi", showDm: false, showShk: false },
+  { id: "fe", name: "Железо", shortName: "Fe", showDm: false, showShk: true },
+  { id: "pb", name: "Свинец", shortName: "Pb", showDm: false, showShk: true },
+  { id: "sb", name: "Сурьма", shortName: "Sb", showDm: false, showShk: true },
+  { id: "bi", name: "Висмут", shortName: "Bi", showDm: false, showShk: true },
   { id: "te", name: "Теллур", shortName: "Te", showDm: false, showShk: false },
   { id: "zn", name: "Цинк", shortName: "Zn", showDm: false, showShk: false },
   { id: "cd", name: "Кадмий", shortName: "Cd", showDm: false, showShk: false },

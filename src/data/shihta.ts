@@ -252,15 +252,15 @@ export function impuritiesText(g: AlloyGrade | undefined, shown: string[], label
 }
 
 // ── Колонки «Содержание в чистоте, г» ──
-// Кандидаты — элементы справочника с признаком «Отображать в ШК» и примеси выбранной марки сплава (справочник
-// «Марки сплавов»). Колонка формируется, только если значение элемента > 0 хотя бы в одной строке (позиции ДМ или
-// доп. материале); элементы с 0 / пустым значением во всех строках не выводятся. Порядок — как в справочнике.
-export function shkColumns<E extends { id: string; showShk: boolean }>(
+// Кандидаты — элементы справочника с признаком «Отображать в ШК» или «Отображать в ДМ» и примеси выбранной марки
+// сплава (справочник «Марки сплавов»). Колонка формируется, только если значение элемента > 0 хотя бы в одной строке
+// (позиции ДМ или доп. материале); элементы с 0 / пустым значением во всех строках не выводятся. Порядок — как в справочнике.
+export function shkColumns<E extends { id: string; showShk: boolean; showDm: boolean }>(
   elements: E[], chems: Record<string, number>[], grade: AlloyGrade | undefined,
 ): E[] {
   const imp = Object.entries((grade?.impurities ?? {}) as Record<string, number | undefined>)
     .filter(([k, v]) => k !== IMP_TOTAL && v != null).map(([k]) => k);
-  return elements.filter(e => (e.showShk || imp.includes(e.id)) && chems.some(c => (c[e.id] ?? 0) > 0));
+  return elements.filter(e => (e.showShk || e.showDm || imp.includes(e.id)) && chems.some(c => (c[e.id] ?? 0) > 0));
 }
 
 // Доля элемента в шихте, %: малые значения (примеси, < 0,01 %) — 4 знака, иначе «0,00»
