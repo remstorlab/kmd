@@ -241,7 +241,7 @@ export function normCellText(c: NormCell | null): string {
   return `не более ${fmtNorm(c.max!)}`;
 }
 
-// Примеси марки, не выводимые колонками таблицы: «Fe 0,10 · Sb 0,002 · всего 0,11»
+// Примеси марки текстом (справочно, строка «Примеси, не более, %»): «Fe 0,10 · Sb 0,002»; shown — исключаемые элементы
 export function impuritiesText(g: AlloyGrade | undefined, shown: string[], label: (el: string) => string): string {
   const imp = Object.entries((g?.impurities ?? {}) as Record<string, number | undefined>)
     .filter(([k, v]) => v != null && !shown.includes(k));

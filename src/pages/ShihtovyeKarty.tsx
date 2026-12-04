@@ -333,10 +333,11 @@ function ShihtaConstructor({ karta, prikaz, defaults, onClose, onSave, readOnly 
     const c = normCell(grade, e);
     if (!c) return null;
     if (c.kind === "rest") return restNorm(grade, k);
-    if (c.kind === "impurity") return k === "max" ? c.max : null;
+    // Примеси марки — не в строках норм, а в строке «Примеси, не более» (справочно)
+    if (c.kind === "impurity") return null;
     return c[k] ?? null;
   };
-  const impText = impuritiesText(grade, shkEls.map(e => e.id), shortName);
+  const impText = impuritiesText(grade, [], shortName);
 
   const pctCell = (e: string) => {
     // Фосфор выгорает и в базу не входит — его доля не показывается
@@ -762,10 +763,11 @@ function PrikazItogoModal({ prikaz, karty, onClose }: { prikaz: PrikazPlavka; ka
     const c = normCell(grade, e);
     if (!c) return null;
     if (c.kind === "rest") return restNorm(grade, k);
-    if (c.kind === "impurity") return k === "max" ? c.max : null;
+    // Примеси марки — не в строках норм, а в строке «Примеси, не более» (справочно)
+    if (c.kind === "impurity") return null;
     return c[k] ?? null;
   };
-  const impText = impuritiesText(grade, shkEls.map(e => e.id), shortName);
+  const impText = impuritiesText(grade, [], shortName);
   const matName = (m: ShihtaMaterial) => cupName(kindOf(m), m.name, m.phosphorPct);
   const LEAD = 5;
   const cols = LEAD + 1 + shkEls.length;
