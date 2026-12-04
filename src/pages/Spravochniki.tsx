@@ -1412,9 +1412,6 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
               <Input value={form.impurities[k] ?? ""} onChange={v => setForm?.(f => ({ ...f, impurities: { ...f.impurities, [k]: dec(v) } }))} placeholder="Не задано" disabled={disabled} />
             </Field>
           ))}
-          <Field label="Всего, %">
-            <Input value={form.impurities.total ?? ""} onChange={v => setForm?.(f => ({ ...f, impurities: { ...f.impurities, total: dec(v) } }))} placeholder="Не задано" disabled={disabled} />
-          </Field>
         </div>
         <p className="text-xs text-gray-500 mt-2">Примеси марки сверяются с составом шихты и выводятся колонками «Содержание в чистоте, г» в шихтовой карте, если элемент есть в материалах шихты.</p>
       </div>
@@ -1471,7 +1468,8 @@ function AlloyGradesPage({ onBack }: { onBack: () => void }) {
     const rec = {
       name: form.name.trim(), materialCodes: form.materialCodes.length ? form.materialCodes : undefined, base: form.base, nd: form.nd.trim(), rest: form.rest || undefined,
       ranges: form.ranges.map(r => ({ element: r.element, min: optNum(r.min), max: optNum(r.max) })),
-      impurities: Object.fromEntries(Object.entries(form.impurities).map(([k, v]) => [k, optNum(v)]).filter(([, v]) => v != null)),
+      // «Примеси, всего» в марке не задаётся
+      impurities: Object.fromEntries(Object.entries(form.impurities).filter(([k]) => k !== "total").map(([k, v]) => [k, optNum(v)]).filter(([, v]) => v != null)),
       allowDeviation: form.allowDeviation, status: form.status as AlloyGrade["status"],
     };
     if (editItem) setItems(prev => prev.map(g => (g.id === editItem.id ? { ...g, ...rec } : g)));

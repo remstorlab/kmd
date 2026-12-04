@@ -1369,18 +1369,18 @@ export const gradeOborotCode = (g: Pick<AlloyGrade, "materialCodes"> | undefined
   g?.materialCodes?.includes(OBOROT_CODE) ? OBOROT_CODE : g?.materialCodes?.[0];
 
 // Примеси марок (не более, %) — демо-значения по ГОСТ 6836-2002 / 6835-2002 / 30649-99; элементы — из справочника
-// «Химический состав» (любые, не только с признаком «Отображать в ШК»), total — «Примеси, всего»
-const IMP_AG_9999 = { fe: 0.004, pb: 0.002, sb: 0.001, bi: 0.001, total: 0.01 };
-const IMP_AG_999 = { fe: 0.035, pb: 0.005, sb: 0.002, bi: 0.002, total: 0.1 };
-const IMP_AGM = { fe: 0.13, pb: 0.005, sb: 0.002, bi: 0.002, total: 0.15 };
-const IMP_AU = { fe: 0.15, pb: 0.01, sb: 0.005, bi: 0.005, total: 0.17 };
+// «Химический состав» с признаком «Отображать в ШК»
+const IMP_AG_9999 = { fe: 0.004, pb: 0.002, sb: 0.001, bi: 0.001 };
+const IMP_AG_999 = { fe: 0.035, pb: 0.005, sb: 0.002, bi: 0.002 };
+const IMP_AGM = { fe: 0.13, pb: 0.005, sb: 0.002, bi: 0.002 };
+const IMP_AU = { fe: 0.15, pb: 0.01, sb: 0.005, bi: 0.005 };
 
 export const initialAlloyGrades: AlloyGrade[] = [
   grade("ag-9999", "Ср 99,99", "Ag", "ГОСТ 6836-2002", [ag(99.99)], undefined, { materialCodes: ["2000"], impurities: IMP_AG_9999 }),
   grade("ag-999", "Ср 99,9", "Ag", "ГОСТ 6836-2002", [ag(99.9)], undefined, { materialCodes: ["2000"], impurities: IMP_AG_999 }),
   grade("agm-925", "СрМ 92,5", "Ag", "ГОСТ 6836-2002", [ag(92.2, 92.8)], "cu", {
     materialCodes: ["0925"],
-    impurities: { pb: 0.004, fe: 0.1, sb: 0.002, bi: 0.002, total: 0.11 },
+    impurities: { pb: 0.004, fe: 0.1, sb: 0.002, bi: 0.002 },
   }),
   grade("agm-80", "СрМ 80", "Ag", "ГОСТ 6836-2002", [ag(79.7, 80.3)], "cu", { impurities: IMP_AGM }),
   grade("aum-583", "ЗлМ 58,3", "Au", "ГОСТ 6835-2002", [au(58.0, 58.6), cu(41.4, 42.0)], undefined, { impurities: IMP_AU }),
