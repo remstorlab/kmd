@@ -1350,6 +1350,16 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
   const withCur = (ids: string[], cur: string) => (cur && !ids.includes(cur) ? [cur, ...ids] : ids);
   const baseOptions = Array.from(new Set([...chemElements.filter(e => e.showShk).map(e => e.shortName), ...(form.base ? [form.base] : [])]));
   const freeEl = shkIds.find(e => !form.ranges.some(r => r.element === e));
+  // Примеси — любые элементы справочника «Химический состав», кроме элементов с диапазоном и элемента-остатка
+  const long = (id: string) => { const e = chemElements.find(x => x.id === id); return e ? `${e.shortName} — ${e.name}` : id.toUpperCase(); };
+  const impEls = Object.keys(form.impurities).filter(k => k !== "total");
+  const impAllowed = chemElements.map(e => e.id).filter(e => e !== form.rest && !form.ranges.some(r => r.element === e));
+  const impOptions = (cur: string) => withCur(impAllowed.filter(e => e === cur || !impEls.includes(e)), cur);
+  const freeImp = impAllowed.find(e => !impEls.includes(e));
+  // Смена элемента примеси — с сохранением значения и порядка строк
+  const renameImp = (from: string, to: string) => setForm?.(f => ({
+    ...f, impurities: Object.fromEntries(Object.entries(f.impurities).map(([k, v]) => [k === from ? to : k, v])),
+  }));
   const recordStatuses = useRecordStatuses();
   return (
     <div className="space-y-4">
@@ -1398,15 +1408,43 @@ function GradeFormFields({ form, setForm, disabled = false }: { form: GradeForm;
         <p className="text-xs text-gray-500 mt-2">Одно из значений «Мин» или «Макс» может быть пустым. Состав шихты соответствует марке, если по каждому элементу факт не меньше мин и не больше макс.</p>
       </div>
 
-      <div>
-        <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Примеси, не более, % <span className="normal-case font-normal text-gray-400">(справочно, в шихте не рассчитываются)</span></h4>
-        <div className="grid grid-cols-5 gap-3">
-          {shkIds.map(k => (
-            <Field key={k} label={`${short(k)}, %`}>
-              <Input value={form.impurities[k] ?? ""} onChange={v => setForm?.(f => ({ ...f, impurities: { ...f.impurities, [k]: dec(v) } }))} placeholder="Не задано" disabled={disabled} />
-            </Field>
-          ))}
+      <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+        <div className="flex items-center justify-between mb-2">
+          <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Примеси, не более, %</h4>
+          {!disabled && freeImp && (
+            <Btn size="sm" variant="secondary" onClick={() => setForm?.(f => ({ ...f, impurities: { ...f.impurities, [freeImp]: "" } }))}><Plus className="w-4 h-4" />Добавить примесь</Btn>
+          )}
         </div>
+        {impEls.length === 0 ? (
+          <p className="text-sm text-gray-400 py-1">Примеси не заданы</p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead><tr className="text-xs text-gray-500">
+              <th className="py-1 pr-2 text-left font-medium">Элемент</th>
+              <th className="py-1 px-2 text-left font-medium">Не более, %</th>
+              {!disabled && <th className="w-8"></th>}
+            </tr></thead>
+            <tbody>
+              {impEls.map((k, i) => (
+                <tr key={`${k}-${i}`}>
+                  <td className="py-1 pr-2 w-48">
+                    <Select value={k} options={impOptions(k)} optionLabel={long} onChange={v => renameImp(k, v)} disabled={disabled} />
+                  </td>
+                  <td className="py-1 px-2"><Input value={form.impurities[k] ?? ""} onChange={v => setForm?.(f => ({ ...f, impurities: { ...f.impurities, [k]: dec(v) } }))} placeholder="Не задано" disabled={disabled} /></td>
+                  {!disabled && <td className="py-1 text-center">
+                    <button onClick={() => setForm?.(f => ({ ...f, impurities: Object.fromEntries(Object.entries(f.impurities).filter(([x]) => x !== k)) }))} className="text-gray-400 hover:text-red-500" title="Убрать"><X className="w-3.5 h-3.5" /></button>
+                  </td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div className="grid grid-cols-3 gap-3 mt-2">
+          <Field label="Примеси, всего, не более, %">
+            <Input value={form.impurities.total ?? ""} onChange={v => setForm?.(f => ({ ...f, impurities: { ...f.impurities, total: dec(v) } }))} placeholder="Не задано" disabled={disabled} />
+          </Field>
+        </div>
+        <p className="text-xs text-gray-500 mt-2">Примеси марки сверяются с составом шихты и выводятся колонками «Содержание в чистоте, г» в шихтовой карте, если элемент есть в материалах шихты.</p>
       </div>
 
       <ChemFlagCheckbox label="Допускается отклонение (карту, не соответствующую марке, можно оформить с примечанием)" checked={form.allowDeviation} onChange={v => set({ allowDeviation: v })} disabled={disabled} />

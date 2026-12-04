@@ -15,7 +15,7 @@ import { returnToStock } from "../data/stock";
 import {
   ShihtaCalc, ShihtaLine, chemStrings, fmt2, fmtFact, normText, r2, shareOf, shihtaWarnings, lineChem, kindOf,
   normCell, impuritiesText, fmtNorm, restNorm, REST_HINT, prikazStatus, IMP_TOTAL, itogoMaterials, lineOfMaterial, prikazGrade, isSkladMaterial,
-  shihtaOborot, oborotHintText, oborotWarnings, oborotInfoText, kartaOborot, readyStatus,
+  shihtaOborot, oborotHintText, oborotWarnings, oborotInfoText, kartaOborot, readyStatus, shkColumns, fmtPct,
 } from "../data/shihta";
 import ChemCompositionBlock from "../components/ChemCompositionBlock";
 import { ChemPercent, gramsFrom, num0, pctFrom, pctSum } from "../data/chem";
@@ -225,8 +225,6 @@ function ShihtaConstructor({ karta, prikaz, defaults, onClose, onSave, readOnly 
 }) {
   const { currentUser, dmItems, setDmItems, chemElements, alloyGrades, shihtovyeKarty } = useApp();
   const init = karta ?? defaults;
-  // Колонки «Содержание в чистоте, г» — элементы справочника с признаком «Отображать в ШК»
-  const shkEls = chemElements.filter(e => e.showShk);
   const shortName = (id: string) => (id === IMP_TOTAL ? "Примеси всего" : chemElements.find(e => e.id === id)?.shortName ?? id.toUpperCase());
   const elName = (id: string) => { if (id === IMP_TOTAL) return "Примеси, всего"; const e = chemElements.find(x => x.id === id); return e ? `${e.name} (${e.shortName})` : id; };
 
@@ -295,6 +293,9 @@ function ShihtaConstructor({ karta, prikaz, defaults, onClose, onSave, readOnly 
   // ── Расчёт (автоматически при любом изменении строк и марки) ──
   const calc = useMemo(() => new ShihtaCalc(materials.map(lineOf), grade), [materials, grade]);
   const chemOfKey = useMemo(() => new Map(materials.map((m, i) => [m.key, calc.chems[i]])), [materials, calc]);
+  // Колонки «Содержание в чистоте, г» — динамические: элементы «Отображать в ШК» и примеси марки, у которых
+  // значение > 0 хотя бы в одной строке (позиции ДМ / доп. материалы); в строках без значения — «—»
+  const shkEls = useMemo(() => shkColumns(chemElements, calc.chems, grade), [chemElements, calc, grade]);
   const idxOfKey = useMemo(() => new Map(materials.map((m, i) => [m.key, i])), [materials]);
   const badMass = materials.filter(m => massError(m));
   // Позиции, выданные в другой операции (карта возвращена в «На редактировании»): их нужно заменить
@@ -342,7 +343,7 @@ function ShihtaConstructor({ karta, prikaz, defaults, onClose, onSave, readOnly 
     if (e === "p") return "—";
     const t = calc.total(e);
     if (!(t > 0) || calc.base <= 0) return "—";
-    return fmt2(calc.pct(e));
+    return fmtPct(calc.pct(e));
   };
 
   // Причина, по которой карту нельзя оформить
@@ -748,14 +749,15 @@ function ShihtaConstructor({ karta, prikaz, defaults, onClose, onSave, readOnly 
 // по итоговым массам (как лист «ИТОГО» книги шихтовых карт).
 function PrikazItogoModal({ prikaz, karty, onClose }: { prikaz: PrikazPlavka; karty: ShihtovayaKarta[]; onClose: () => void }) {
   const { chemElements, alloyGrades } = useApp();
-  const shkEls = chemElements.filter(e => e.showShk);
   const shortName = (id: string) => (id === IMP_TOTAL ? "Примеси всего" : chemElements.find(e => e.id === id)?.shortName ?? id.toUpperCase());
   const codeLabel = useMaterialCodeLabel();
   const mats = useMemo(() => itogoMaterials(karty), [karty]);
   const grade = prikazGrade(karty, alloyGrades);
   const calc = useMemo(() => new ShihtaCalc(mats.map(lineOfMaterial), grade), [mats, grade]);
+  // Колонки «Содержание в чистоте, г» — только элементы со значением > 0 хотя бы в одной строке (как в конструкторе)
+  const shkEls = useMemo(() => shkColumns(chemElements, calc.chems, grade), [chemElements, calc, grade]);
   const status = prikazStatus(karty);
-  const pct = (e: string) => (e === "p" || !(calc.total(e) > 0) || calc.base <= 0 ? "—" : fmt2(calc.pct(e)));
+  const pct = (e: string) => (e === "p" || !(calc.total(e) > 0) || calc.base <= 0 ? "—" : fmtPct(calc.pct(e)));
   const normOf = (e: string, k: "min" | "max") => {
     const c = normCell(grade, e);
     if (!c) return null;
@@ -791,10 +793,12 @@ function PrikazItogoModal({ prikaz, karty, onClose }: { prikaz: PrikazPlavka; ka
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="bg-gray-50 text-gray-500 text-xs">
-                <th colSpan={LEAD + 1}></th>
-                <th colSpan={shkEls.length} className="px-3 pt-2 pb-1 text-center font-medium uppercase tracking-wide border-b border-gray-200">Содержание в чистоте, г</th>
-              </tr>
+              {shkEls.length > 0 && (
+                <tr className="bg-gray-50 text-gray-500 text-xs">
+                  <th colSpan={LEAD + 1}></th>
+                  <th colSpan={shkEls.length} className="px-3 pt-2 pb-1 text-center font-medium uppercase tracking-wide border-b border-gray-200">Содержание в чистоте, г</th>
+                </tr>
+              )}
               <tr className="bg-gray-50 text-gray-500 text-xs border-b border-gray-200 whitespace-nowrap">
                 <th className="px-3 py-2 text-left font-medium w-10">№</th>
                 <th className="px-3 py-2 text-left font-medium">Шихтовый материал</th>
