@@ -2,19 +2,18 @@ import React, { useState } from "react";
 import { useApp } from "../store/AppContext";
 import { PageHeader, Btn, Modal, Field, Input, Select, useToast, Toast, SortTh, useSort, usePaged, FillerRows,
 } from "../components/ui";
-import { Metal, baseMetal, MAIN_SKLAD, spravValues } from "../data/mock";
+import { baseMetal, MAIN_SKLAD, spravValues, isGPKlass, isStoneKlass } from "../data/mock";
+import { num0 } from "../data/chem";
 import { ClipboardCheck, Coins, Gem, FileText, Scale, LucideIcon } from "lucide-react";
 import { useScreen } from "../router";
 import OpisHraneniyaModal from "../components/OpisHraneniyaModal";
 import BalansDmModal from "../components/BalansDmModal";
 import AktNzpModal from "../components/AktNzpModal";
 
-const METAL_CODE: Record<Metal, string> = { Au: "1", Ag: "2", Pt: "3", Pd: "4" };
-
 // ── Инвентаризационная опись ДМ ────────────────────────────────────────────────
 
 function InventarizationOpisModal({ onClose }: { onClose: () => void }) {
-  const { dmItems, materialCodes } = useApp();
+  const { dmItems, materialCodes, chemElements } = useApp();
   const { toast, show, clear } = useToast();
   const [onDate, setOnDate] = useState(() => new Date().toLocaleDateString("ru-RU"));
   const [sklad, setSklad] = useState(MAIN_SKLAD);
@@ -23,30 +22,28 @@ function InventarizationOpisModal({ onClose }: { onClose: () => void }) {
   const generated = screen.has("sformirovana");
   const setGenerated = (on: boolean) => screen.toggle("sformirovana", on);
 
-  const rows = dmItems.map(it => {
-    const m = baseMetal(it.metal, materialCodes);
-    return {
-      kodDm: METAL_CODE[m] || "-",
-      kodLig: String(it.proba),
-      name: it.name,
-      nomenkl: it.nomenkl,
-      ligWeight: it.ligWeight,
-      au: m === "Au" ? it.netWeight : 0,
-      ag: m === "Ag" ? it.netWeight : 0,
-      pd: m === "Pd" ? it.netWeight : 0,
-      rh: 0,
-      pt: m === "Pt" ? it.netWeight : 0,
-    };
-  });
-
-  const totals = rows.reduce((acc, r) => ({
-    ligWeight: acc.ligWeight + r.ligWeight,
-    au: acc.au + r.au,
-    ag: acc.ag + r.ag,
-    pd: acc.pd + r.pd,
-    rh: acc.rh + r.rh,
-    pt: acc.pt + r.pt,
-  }), { ligWeight: 0, au: 0, ag: 0, pd: 0, rh: 0, pt: 0 });
+  // Фактическое наличие на выбранном складе: позиции ДМ (без ГП и камней), физически находящиеся на складе
+  // («На складе» и «Резерв»; выданные в подотчёт и закрытые — не числятся)
+  const stock = dmItems.filter(it => it.sklad === sklad && !isGPKlass(it.klass) && !isStoneKlass(it.klass) && (it.status === "На складе" || it.status === "Резерв"));
+  // Масса элемента в позиции, г: по хим. составу позиции; без состава — чистый вес основного металла
+  const massOf = (it: (typeof stock)[number], id: string) =>
+    it.chem && Object.keys(it.chem).length > 0 ? num0(it.chem[id]) : baseMetal(it.metal, materialCodes).toLowerCase() === id ? it.netWeight : 0;
+  const rows = stock.map(it => ({
+    // Код ДМ — код материала (справочник «Коды материалов»), только код
+    kodDm: it.metal,
+    kodLig: it.proba ? String(it.proba).replace(".", ",") : "-",
+    name: it.name,
+    nomenkl: it.nomenkl,
+    ligWeight: it.ligWeight,
+    chem: Object.fromEntries(chemElements.map(e => [e.id, massOf(it, e.id)])) as Record<string, number>,
+  }));
+  // Колонки состава — только элементы со значением > 0 хотя бы у одной позиции описи (порядок — как в справочнике)
+  const els = chemElements.filter(e => rows.some(r => r.chem[e.id] > 0));
+  const totalLig = rows.reduce((s, r) => s + r.ligWeight, 0);
+  const totalOf = (id: string) => rows.reduce((s, r) => s + r.chem[id], 0);
+  const fmt = (v: number) => v.toFixed(2).replace(".", ",");
+  const chemCols = Math.max(els.length, 1);
+  const colCount = 5 + chemCols;
 
   const SignRow = () => (
     <div className="grid grid-cols-3 gap-8 text-xs text-center mb-2">
@@ -119,48 +116,48 @@ function InventarizationOpisModal({ onClose }: { onClose: () => void }) {
                   <th rowSpan={3} className="border border-black px-1 py-1 align-middle">Код Лиг.</th>
                   <th rowSpan={3} className="border border-black px-1 py-1 align-middle">Наименование изделия, лигатуры, полуфабриката и т.д.</th>
                   <th rowSpan={3} className="border border-black px-1 py-1 align-middle">Номенкл. номер</th>
-                  <th colSpan={6} className="border border-black px-1 py-1">Числится на складе</th>
+                  <th colSpan={1 + chemCols} className="border border-black px-1 py-1">Числится на складе</th>
                 </tr>
                 <tr>
                   <th rowSpan={2} className="border border-black px-1 py-1 align-middle">Вес лигатурный (г)</th>
-                  <th colSpan={5} className="border border-black px-1 py-1">В составе лигатуры чистых драгоценных металлов (г)</th>
+                  <th colSpan={chemCols} className="border border-black px-1 py-1">В составе лигатуры чистых металлов (г)</th>
                 </tr>
                 <tr>
-                  <th className="border border-black px-1 py-1">Золота</th>
-                  <th className="border border-black px-1 py-1">Серебра</th>
-                  <th className="border border-black px-1 py-1">Палладия</th>
-                  <th className="border border-black px-1 py-1">Родия</th>
-                  <th className="border border-black px-1 py-1">Платины</th>
+                  {/* Колонки элементов формируются динамически по составу позиций описи */}
+                  {els.length === 0 ? <th className="border border-black px-1 py-1">-</th> : els.map(e => (
+                    <th key={e.id} className="border border-black px-1 py-1 whitespace-nowrap">{e.name} ({e.shortName})</th>
+                  ))}
                 </tr>
                 <tr>
-                  {Array.from({ length: 10 }).map((_, i) => (
+                  {Array.from({ length: colCount }).map((_, i) => (
                     <th key={i} className="border border-black px-1 py-0.5 font-normal">{i + 1}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
+                {rows.length === 0 && (
+                  <tr><td colSpan={colCount} className="border border-black px-2 py-3 text-gray-500">На складе нет позиций ДМ</td></tr>
+                )}
                 {rows.map((r, i) => (
                   <tr key={i}>
-                    <td className="border border-black px-1 py-1">{r.kodDm}</td>
+                    <td className="border border-black px-1 py-1 font-mono">{r.kodDm}</td>
                     <td className="border border-black px-1 py-1">{r.kodLig}</td>
                     <td className="border border-black px-2 py-1 text-left">{r.name}</td>
                     <td className="border border-black px-1 py-1">{r.nomenkl}</td>
-                    <td className="border border-black px-1 py-1 text-right">{r.ligWeight.toFixed(2)}</td>
-                    <td className="border border-black px-1 py-1 text-right">{r.au ? r.au.toFixed(2) : "-"}</td>
-                    <td className="border border-black px-1 py-1 text-right">{r.ag ? r.ag.toFixed(2) : "-"}</td>
-                    <td className="border border-black px-1 py-1 text-right">{r.pd ? r.pd.toFixed(2) : "-"}</td>
-                    <td className="border border-black px-1 py-1 text-right">{r.rh ? r.rh.toFixed(2) : "-"}</td>
-                    <td className="border border-black px-1 py-1 text-right">{r.pt ? r.pt.toFixed(2) : "-"}</td>
+                    <td className="border border-black px-1 py-1 text-right">{fmt(r.ligWeight)}</td>
+                    {els.length === 0 && <td className="border border-black px-1 py-1">-</td>}
+                    {els.map(e => (
+                      <td key={e.id} className="border border-black px-1 py-1 text-right">{r.chem[e.id] > 0 ? fmt(r.chem[e.id]) : "-"}</td>
+                    ))}
                   </tr>
                 ))}
                 <tr className="font-semibold">
                   <td colSpan={4} className="border border-black px-2 py-1 text-right">ИТОГО:</td>
-                  <td className="border border-black px-1 py-1 text-right">{totals.ligWeight.toFixed(2)}</td>
-                  <td className="border border-black px-1 py-1 text-right">{totals.au.toFixed(2)}</td>
-                  <td className="border border-black px-1 py-1 text-right">{totals.ag.toFixed(2)}</td>
-                  <td className="border border-black px-1 py-1 text-right">{totals.pd.toFixed(2)}</td>
-                  <td className="border border-black px-1 py-1 text-right">{totals.rh.toFixed(2)}</td>
-                  <td className="border border-black px-1 py-1 text-right">{totals.pt.toFixed(2)}</td>
+                  <td className="border border-black px-1 py-1 text-right">{fmt(totalLig)}</td>
+                  {els.length === 0 && <td className="border border-black px-1 py-1">-</td>}
+                  {els.map(e => (
+                    <td key={e.id} className="border border-black px-1 py-1 text-right">{fmt(totalOf(e.id))}</td>
+                  ))}
                 </tr>
               </tbody>
             </table>
@@ -193,7 +190,7 @@ const reports: { slug: string; title: string; desc: string; icon: LucideIcon; da
   {
     slug: "inv-opis",
     title: "Инвентаризационная опись ДМ",
-    desc: "Опись фактических остатков драгоценных металлов на всех складах",
+    desc: "Опись фактических остатков драгоценных металлов на складе с химическим составом позиций",
     icon: Coins,
     data: [
       { nom: "5015371", name: "Слиток золота ЗлА-1", kol: "500.25 г", ves: "Сейф №1, Полка 1", status: "Соответствует" },
