@@ -9,7 +9,7 @@ import {
 import { GPItem, DMItem, posSnap, SDM1, SDM2, SGP, oborotOf, oborotOver } from "../data/mock";
 import { Coins } from "lucide-react";
 import DMPositionViewModal from "../components/DMPositionViewModal";
-import { SplitModal, OpsJournalModal, SplitPart, partItem } from "../components/PositionOps";
+import { SplitModal, OpsJournalModal, SplitPart, partItem, JournalBtn } from "../components/PositionOps";
 import DMPositionFormModal, { useNextNomenkl, PrihodPosition, seyfsOf, polkasOf, formatLoc, parseLoc, NO_LOC, oborotFromForm } from "../components/DMPositionFormModal";
 import { useScreen } from "../router";
 
@@ -162,9 +162,8 @@ function MergeModal({ items, onClose, onConfirm, onJournal }: { items: DMItem[];
   const { pageItems, fill: fillers, pager } = usePaged(items, "merge-items", 10);
   const header = (
     <div className="mb-4 border border-gray-200 rounded-lg overflow-hidden">
-      <div className="bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-200 flex items-center justify-between">
-        <span>Объединяемые позиции ({items.length})</span>
-        <Btn size="sm" variant="secondary" onClick={onJournal}>Журнал</Btn>
+      <div className="bg-gray-50 px-3 py-2 text-xs font-semibold text-gray-500 uppercase tracking-wide border-b border-gray-200">
+        Объединяемые позиции ({items.length})
       </div>
       <table className="w-full text-sm tabular-nums">
         <thead><tr className="text-gray-500 text-xs border-b border-gray-200 whitespace-nowrap">
@@ -220,6 +219,7 @@ function MergeModal({ items, onClose, onConfirm, onJournal }: { items: DMItem[];
       extraWide
       fixedHeight
       header={header}
+      headerActions={<JournalBtn onClick={onJournal} />}
       onClose={onClose}
       onSave={onConfirm}
     />

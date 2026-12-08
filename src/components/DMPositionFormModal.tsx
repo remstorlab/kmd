@@ -94,7 +94,7 @@ export function emptyPosition(_locs: StorageLocation[], _sklad: string, klass: s
   };
 }
 
-export default function DMPositionFormModal({ mode, sklad, initial, reservedNomenkl = [], onClose, onSave, onSaveMany, title: titleProp, saveLabel, lockWeights = false, header, extraWide = false, fixedHeight = false, oborotHint, oborotByCode }: {
+export default function DMPositionFormModal({ mode, sklad, initial, reservedNomenkl = [], onClose, onSave, onSaveMany, title: titleProp, saveLabel, lockWeights = false, header, headerActions, extraWide = false, fixedHeight = false, oborotHint, oborotByCode }: {
   mode: "add" | "edit" | "view";
   sklad: string;
   initial: PrihodPosition;
@@ -111,6 +111,8 @@ export default function DMPositionFormModal({ mode, sklad, initial, reservedNome
   saveLabel?: string;
   lockWeights?: boolean;
   header?: React.ReactNode;
+  // Кнопки в заголовке окна (напр. «Журнал»)
+  headerActions?: React.ReactNode;
   // Ширина окна первого уровня (как у документов)
   extraWide?: boolean;
   fixedHeight?: boolean;
@@ -209,6 +211,7 @@ export default function DMPositionFormModal({ mode, sklad, initial, reservedNome
       wide={!extraWide}
       extraWide={extraWide}
       fixedHeight={fixedHeight}
+      headerActions={headerActions}
       footer={ro ? <Btn variant="secondary" onClick={onClose}>Закрыть</Btn> : <>
         <Btn variant="secondary" onClick={onClose}>Отмена</Btn>
         <Btn onClick={save} disabled={!canSave}>{saveLabel ?? (mode === "add" ? (canMany && many && count >= 2 ? `Добавить (${count})` : "Добавить") : "Сохранить")}</Btn>

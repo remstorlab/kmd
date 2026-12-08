@@ -243,11 +243,14 @@ export function Modal({
   extraWide = false,
   fullWide = false,
   fixedHeight = false,
+  headerActions,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  // Кнопки в заголовке окна, слева от «закрыть» (напр. «Журнал» в окнах объединения / разделения)
+  headerActions?: React.ReactNode;
   // Формы второго уровня (позиция ДМ, пользователь и т.п.)
   wide?: boolean;
   // Модалки подбора второго уровня с таблицами — чуть уже модалки первого уровня
@@ -277,9 +280,12 @@ export function Modal({
       <div className={`relative bg-white rounded-xl shadow-2xl w-full ${maxW} flex flex-col ${fixedHeight ? "h-[90vh]" : "max-h-[90vh]"}`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 shrink-0">
           <h2 className="text-base font-semibold text-gray-900">{title}</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-3">
+            {headerActions}
+            <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
         <div className="overflow-y-auto flex-1 px-6 py-4">{children}</div>
         {footer && (
