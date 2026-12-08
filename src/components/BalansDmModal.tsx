@@ -1,14 +1,16 @@
 import React, { useState } from "react";
 import { useApp } from "../store/AppContext";
 import { Btn, Modal, Field, Select, useToast, Toast, parseRuDate } from "./ui";
-import { ChemComposition, Operation, OperPosition, baseMetal, isGPKlass, isStoneKlass, spravValues, opVydacha, opVozvrat, MAIN_SKLAD } from "../data/mock";
+import { ChemComposition, OperPosition, SkladDoc, VydachaDocPosition, baseMetal, isStoneKlass, spravValues, opVydacha, opVozvrat, MAIN_SKLAD } from "../data/mock";
+import type { PrihodPosition } from "./DMPositionFormModal";
 import { useScreen } from "../router";
 
 // ── Баланс наличия и движения ДМ по СДМ ──────────────────────────────────────
 // Таблица 1: Факт / Баланс / Отклонение по сырью и сплавам для каждого металла.
 //   Баланс — учётный остаток склада ДМ; Факт — по умолчанию равен балансу, уточняется по результатам взвешивания.
 // Таблица 2: Остаток на начало, ПРИХОД, РАСХОД, Остаток на конец периода (масса в чистоте).
-//   Движение — операции «Движения материала»: выдача в подотчёт — расход, возврат завершённой операции — приход.
+//   Движение — документы склада (приём, требование, выдача, возврат СГП №2) по направлению отправитель → получатель
+//   и операции «Движения материала» (для СДМ №2): выдача в подотчёт — расход, возврат — приход.
 
 const ALL_METALS = "Все металлы";
 const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -39,7 +41,7 @@ const KIND_LABEL: Record<Kind, string> = { raw: "Сырьё", alloy: "Сплав
 interface Mass { code: string; netWeight: number; chem?: ChemComposition }
 
 export default function BalansDmModal({ onClose }: { onClose: () => void }) {
-  const { dmItems, operations, materialCodes, chemElements } = useApp();
+  const { dmItems, gpItems, operations, skladDocs, vydachaDocs, materialCodes, chemElements } = useApp();
   const { toast, show, clear } = useToast();
   // Сформированный отчёт — …/balans-sdm/sformirovan
   const screen = useScreen();
@@ -50,8 +52,8 @@ export default function BalansDmModal({ onClose }: { onClose: () => void }) {
   const allMetals = chemElements.filter(e => e.showDm);
 
   // ── Параметры формирования ──
-  // Период по умолчанию — с начала месяца самой ранней операции по сегодня
-  const firstOp = operations.reduce((m, o) => Math.min(m, parseRuDate(o.date) || Infinity), Infinity);
+  // Период по умолчанию — с начала месяца самого раннего документа / операции по сегодня
+  const firstOp = [...operations, ...skladDocs, ...vydachaDocs].reduce((m, o) => Math.min(m, parseRuDate(o.date) || Infinity), Infinity);
   const defaultFrom = (() => {
     if (!Number.isFinite(firstOp)) { const d = new Date(); d.setDate(1); return isoOf(d); }
     const y = Math.floor(firstOp / 100000000), m = Math.floor(firstOp / 1000000) % 100;
@@ -74,52 +76,100 @@ export default function BalansDmModal({ onClose }: { onClose: () => void }) {
     return baseMetal(p.code, materialCodes).toLowerCase() === id ? p.netWeight : 0;
   };
 
-  // Учётный остаток склада ДМ (без ГП и камней; позиции в подотчёте — не на складе)
-  const stock = dmItems.filter(i => !isGPKlass(i.klass) && !isStoneKlass(i.klass) && i.status !== "В подотчёте" && i.status !== "Закрыта");
-  const stockMass = (id: string, kind?: Kind) =>
-    stock.filter(i => !kind || kindOf(i.metal) === kind).reduce((s, i) => s + massOf({ code: i.metal, netWeight: i.netWeight, chem: i.chem }, id), 0);
-
-  // Движение за период по операциям
+  // ── Движения по складу ──
+  // Документы учитываются в статусах «Оформлено» и «В работе», операции движения материала — «В работе» и «Завершено».
+  // Направление определяется по складам документа: получатель = выбранный склад — ПРИХОД, отправитель — РАСХОД.
+  // Поэтому один документ перемещения попадает в баланс обоих складов зеркально:
+  //   • Требование (СДМ №1 → СДМ №2): расход СДМ №1, приход СДМ №2;
+  //   • Накладная на отгрузку ДМ / передачу ГП (СДМ №2 → СГП №2): расход СДМ №2, приход СГП №2;
+  //   • Возврат СГП №2 (СГП №2 → СДМ №1 / №2): расход СГП №2, приход склада-получателя;
+  //   • Приходный ордер, накладная, акт (поставщик → СДМ №1): приход СДМ №1.
+  // Операции движения материала ведутся со склада «СДМ №2»: выдача в подотчёт — расход, возврат — приход.
+  const DOC_ST = ["Оформлено", "В работе"];
+  const OP_ST = ["В работе", "Завершено"];
   const from = dateFrom ? isoToNum(dateFrom) : 0;
   const to = dateTo ? isoToNum(dateTo) + 9999 : Infinity;
-  const inPeriod = (o: Operation) => { const d = parseRuDate(o.date); return d >= from && d <= to; };
-  const afterPeriod = (o: Operation) => parseRuDate(o.date) > to;
-  const dmPos = (list: OperPosition[]) => list.filter(p => !isGPKlass(p.klass) && !isStoneKlass(p.klass));
-  const posMass = (list: OperPosition[], id: string) =>
-    dmPos(list).reduce((s, p) => s + massOf({ code: p.metal ?? "", netWeight: p.net ?? p.ves, chem: p.chem }, id), 0);
-  // Выдача проводится при сохранении операции — выданы позиции любой сохранённой операции
-  const issued = (_o: Operation) => true;
-  const returned = (o: Operation) => o.stage === "Завершено";
 
-  const opDoc = (o: Operation, what: string) => `${o.docType || "Документ"} № ${o.document} от ${o.date} — ${what} (${o.vid})`;
-  const prihod = operations.filter(o => inPeriod(o) && returned(o) && dmPos(opVozvrat(o)).length > 0)
-    .map(o => ({ doc: opDoc(o, "возврат"), list: opVozvrat(o) }));
-  const rashod = operations.filter(o => inPeriod(o) && issued(o) && dmPos(opVydacha(o)).length > 0)
-    .map(o => ({ doc: opDoc(o, "выдача в подотчёт"), list: opVydacha(o) }));
-  // Движение после конца периода — для пересчёта текущего остатка на дату окончания
-  const laterIn = operations.filter(o => afterPeriod(o) && returned(o)).map(o => opVozvrat(o));
-  const laterOut = operations.filter(o => afterPeriod(o) && issued(o)).map(o => opVydacha(o));
+  // Масса строки движения: по химическому составу, без него — чистый вес основного металла кода
+  interface MovePos { code: string; net: number; chem?: ChemComposition; klass: string }
+  interface Move { date: number; doc: string; dir: "in" | "out"; list: MovePos[]; pending: boolean }
+  const scaleChem = (chem: ChemComposition | undefined, k: number): ChemComposition | undefined =>
+    !chem || k === 1 ? chem : Object.fromEntries(Object.entries(chem).map(([e, v]) => [e, String(num(v) * k)]));
+  // Позиция выдачи / перемещения: при частичной выдаче — только выдаваемая часть
+  const vydPos = (p: VydachaDocPosition): MovePos => {
+    const lig = p.lig ?? 0;
+    const k = p.issue < p.qty ? (p.issueLig && lig ? num(p.issueLig) / lig : p.qty ? p.issue / p.qty : 1) : 1;
+    return { code: p.code, net: (p.net ?? 0) * k, chem: scaleChem(p.chem, k), klass: p.klass };
+  };
+  const prihPos = (p: PrihodPosition): MovePos => ({ code: p.code, net: num(p.net), chem: p.chem, klass: p.klass });
+  const opPos = (p: OperPosition): MovePos => ({ code: p.metal ?? "", net: p.net ?? p.ves, chem: p.chem, klass: p.klass });
+  // Документ приёма ставит позиции на склад при каждом сохранении; перемещение (требование, выдача, возврат СГП №2)
+  // проводится по складу только при «Оформить» — документ «В работе» ещё не отражён в остатке
+  const pending = (d: SkladDoc) => !d.prihodPositions && d.status !== "Оформлено";
+  const docName = (d: SkladDoc) =>
+    `${d.type} № ${d.number} от ${d.date} (${d.sender} → ${d.receiver})${d.status === "В работе" ? " — в работе" : ""}`;
 
-  const sumLists = (lists: OperPosition[][], id: string) => lists.reduce((s, l) => s + posMass(l, id), 0);
-  // Остаток на конец периода = текущий − приход после периода + расход после периода
-  const endBalance = (id: string) => stockMass(id) - sumLists(laterIn, id) + sumLists(laterOut, id);
-  const inSum = (id: string) => sumLists(prihod.map(x => x.list), id);
-  const outSum = (id: string) => sumLists(rashod.map(x => x.list), id);
+  const movesOf = (sk: string): Move[] => {
+    const res: Move[] = [];
+    for (const d of [...skladDocs, ...vydachaDocs]) {
+      if (!DOC_ST.includes(d.status)) continue;
+      const list = d.prihodPositions ? d.prihodPositions.map(prihPos) : (d.positions ?? []).map(vydPos);
+      const base = { date: parseRuDate(d.date), doc: docName(d), list, pending: pending(d) };
+      if (d.receiver === sk) res.push({ ...base, dir: "in" });
+      if (d.sender === sk) res.push({ ...base, dir: "out" });
+    }
+    if (sk === MAIN_SKLAD) {
+      for (const o of operations) {
+        if (!OP_ST.includes(o.stage)) continue;
+        const date = parseRuDate(o.date);
+        const name = (what: string) => `${o.docType || "Документ"} № ${o.document} от ${o.date} — ${what} (${o.vid})${o.stage === "В работе" ? " — в работе" : ""}`;
+        // Выдача и возврат проводятся по складу при каждом сохранении операции — оба уже отражены в остатке
+        if (opVydacha(o).length) res.push({ date, doc: name("выдача в подотчёт"), dir: "out", list: opVydacha(o).map(opPos), pending: false });
+        if (opVozvrat(o).length) res.push({ date, doc: name("возврат"), dir: "in", list: opVozvrat(o).map(opPos), pending: false });
+      }
+    }
+    // Только позиции с металлами: камни не учитываются
+    return res
+      .map(m => ({ ...m, list: m.list.filter(p => !isStoneKlass(p.klass)) }))
+      .filter(m => m.list.length > 0)
+      .sort((a, b) => a.date - b.date);
+  };
+  const moves = movesOf(sklad);
+  const posMass = (list: MovePos[], id: string, kind?: Kind) =>
+    list.filter(p => !kind || kindOf(p.code) === kind).reduce((s, p) => s + massOf({ code: p.code, netWeight: p.net, chem: p.chem }, id), 0);
+  const prihod = moves.filter(m => m.dir === "in" && m.date >= from && m.date <= to);
+  const rashod = moves.filter(m => m.dir === "out" && m.date >= from && m.date <= to);
+  const later = moves.filter(m => m.date > to);
+  const sign = (m: Move) => (m.dir === "in" ? 1 : -1);
+  const sumMoves = (list: Move[], id: string, kind?: Kind) => list.reduce((s, m) => s + posMass(m.list, id, kind), 0);
+
+  // Учётный остаток склада сейчас: позиции ДМ и ГП (по массе металлов) на складе и в резерве; камни, позиции в подотчёте
+  // и выданные — не числятся. Документы перемещения «В работе» по складу ещё не проведены, но в балансе учитываются —
+  // их движение добавляется к остатку (pending)
+  const stock = [...dmItems.map(i => ({ ...i, code: i.metal })), ...gpItems.map(i => ({ ...i, netWeight: i.netWeight ?? 0 }))]
+    .filter(i => i.sklad === sklad && !isStoneKlass(i.klass) && i.status !== "В подотчёте" && i.status !== "Закрыта");
+  const stockMass = (id: string, kind?: Kind) =>
+    stock.filter(i => !kind || kindOf(i.code) === kind).reduce((s, i) => s + massOf({ code: i.code, netWeight: i.netWeight, chem: i.chem }, id), 0)
+    + moves.filter(m => m.pending).reduce((s, m) => s + sign(m) * posMass(m.list, id, kind), 0);
+
+  // Остаток на конец периода = текущий учётный − приход после периода + расход после периода
+  const endKind = (id: string, kind?: Kind) =>
+    stockMass(id, kind) - later.reduce((s, m) => s + sign(m) * posMass(m.list, id, kind), 0);
+  const endBalance = (id: string) => endKind(id);
+  const inSum = (id: string) => sumMoves(prihod, id);
+  const outSum = (id: string) => sumMoves(rashod, id);
+  // Остаток на начало = остаток на конец − приход за период + расход за период
   const startBalance = (id: string) => endBalance(id) - inSum(id) + outSum(id);
 
-  // Баланс по видам на дату окончания (пропорция текущего остатка по сырью / сплавам)
-  const balanceKind = (id: string, kind: Kind) => {
-    const total = stockMass(id);
-    const end = endBalance(id);
-    return total ? end * (stockMass(id, kind) / total) : kind === "alloy" ? end : 0;
-  };
+  // Баланс по видам (сырьё / сплавы) на дату окончания
+  const balanceKind = (id: string, kind: Kind) => endKind(id, kind);
   const factKey = (id: string, kind: Kind) => `${id}|${kind}`;
   const factOf = (id: string, kind: Kind) => (fact[factKey(id, kind)] !== undefined ? num(fact[factKey(id, kind)]) : balanceKind(id, kind));
 
   const cell = "border border-black px-2 py-1";
 
   // Секция движения: первая ячейка «ПРИХОД:» / «РАСХОД:» объединена на все строки документов и строку итога
-  const movement = (title: string, totalLabel: string, docs: { doc: string; list: OperPosition[] }[], total: (id: string) => number) => {
+  const movement = (title: string, totalLabel: string, docs: Move[], total: (id: string) => number) => {
     const span = Math.max(docs.length, 1) + 1;
     const head = <td rowSpan={span} className={`${cell} text-left font-semibold align-top`}>{title}</td>;
     return (
