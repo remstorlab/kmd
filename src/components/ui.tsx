@@ -112,7 +112,8 @@ const chemVal = (v: string | undefined) => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
-export function ChemTip({ chem, k = 1, children }: { chem?: ChemComposition | null; k?: number; children: React.ReactNode }) {
+// block — обёртка-блок без собственного подчёркивания (напр. вокруг поля ввода, подчёркнут текст в поле)
+export function ChemTip({ chem, k = 1, block = false, children }: { chem?: ChemComposition | null; k?: number; block?: boolean; children: React.ReactNode }) {
   const { chemElements } = useApp();
   const [pos, setPos] = useState<{ x: number; y: number; up: boolean } | null>(null);
   // Элементы в порядке справочника «Химический состав»; затем — ключи, которых в справочнике нет
@@ -131,7 +132,7 @@ export function ChemTip({ chem, k = 1, children }: { chem?: ChemComposition | nu
       <span
         onMouseEnter={open}
         onMouseLeave={() => setPos(null)}
-        className="cursor-help border-b border-dotted border-gray-400 hover:border-blue-500 hover:text-blue-600 whitespace-nowrap"
+        className={block ? "block cursor-help" : "cursor-help border-b border-dotted border-gray-400 hover:border-blue-500 hover:text-blue-600 whitespace-nowrap"}
       >
         {children}
       </span>

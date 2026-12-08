@@ -326,6 +326,8 @@ export function OstatokSklad({ sklad }: { sklad: string }) {
   // Экран объединения, открытый по прямой ссылке без выбора, показывает первые две доступные позиции
   const mergeItems = selectedItems.length >= 2 ? selectedItems : skladItems.filter(canMerge).slice(0, 2);
 
+  // Действие, ожидающее подтверждения (объединение / разделение)
+  const [pendingOp, setPendingOp] = useState<{ title: string; message: string; run: () => void } | null>(null);
   const doMerge = (p: PrihodPosition) => {
     const ids = new Set(mergeItems.map(it => it.id));
     const merged: DMItem = {
@@ -489,8 +491,28 @@ export function OstatokSklad({ sklad }: { sklad: string }) {
       {moveItem && (
         <MoveLocationModal key={moveItem.id} item={moveItem} canMoveLoc={canMove(moveItem)} onClose={() => screen.close("mesto")} onSave={(loc, name) => saveLocation(moveItem, loc, name)} />
       )}
-      {showMerge && mergeItems.length >= 2 && <MergeModal items={mergeItems} onClose={() => screen.close("merge")} onConfirm={doMerge} onJournal={() => screen.open("journal")} />}
-      {splitItem && <SplitModal key={splitItem.id} item={splitItem} onClose={() => screen.close("split")} onConfirm={parts => doSplit(splitItem, parts)} onJournal={() => screen.open("journal")} />}
+      {/* «Подтвердить объединение / разделение» — сначала окно подтверждения действия (Да / Нет) */}
+      {showMerge && mergeItems.length >= 2 && <MergeModal items={mergeItems} onClose={() => screen.close("merge")} onConfirm={p => setPendingOp({
+        title: "Подтвердить действие?",
+        message: `Объединить ${mergeItems.length} позиции в одну? Исходные позиции будут заменены объединённой.`,
+        run: () => doMerge(p),
+      })} onJournal={() => screen.open("journal")} />}
+      {splitItem && <SplitModal key={splitItem.id} item={splitItem} onClose={() => screen.close("split")} onConfirm={parts => setPendingOp({
+        title: "Подтвердить действие?",
+        message: `Разделить позицию № ${splitItem.nomenkl} на ${parts.length} новых позиций?`,
+        run: () => doSplit(splitItem, parts),
+      })} onJournal={() => screen.open("journal")} />}
+      {pendingOp && (
+        <ConfirmDialog
+          title={pendingOp.title}
+          message={pendingOp.message}
+          confirmLabel="Да"
+          cancelLabel="Нет"
+          tone="primary"
+          onCancel={() => setPendingOp(null)}
+          onConfirm={() => { const op = pendingOp; setPendingOp(null); op.run(); }}
+        />
+      )}
       {showJournal && <OpsJournalModal ops={posOps.filter(o => o.sklad === sklad)} sklad={sklad} initialKind={screen.has("split") ? "split" : screen.has("merge") ? "merge" : "all"} onClose={() => screen.close("journal")} />}
       {toast && <Toast message={toast} onDone={clear} />}
     </div>

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Btn, Modal, Select, SearchInput, usePaged, KlassCode, probaText, useMaterialCodeLabel, NET_AU_AG, EyeIcon, OborotValue, OBOROT_LABEL } from "./ui";
+import { Btn, Modal, Select, SearchInput, usePaged, KlassCode, probaText, useMaterialCodeLabel, NET_AU_AG, EyeIcon, OborotValue, OBOROT_LABEL, ChemTip } from "./ui";
 import { History, Network, List, ChevronRight, ChevronDown, Split, Merge, CornerDownRight } from "lucide-react";
 import { DMItem, MaterialCode, PosOp, PosSnap, SGP, isStoneKlass, oborotOf } from "../data/mock";
 import { pctFrom, gramsFrom, mainElementOf, num0, r2 } from "../data/chem";
@@ -184,8 +184,14 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
                     ? <input inputMode="numeric" value={r.qty} onChange={e => setRow(i, { qty: e.target.value.replace(/\D/g, "") })} className={inputCls(rowErr[i].qty)} />
                     : <span className="text-gray-400">—</span>}
                 </td>
-                <td className="px-3 py-2"><input inputMode="decimal" value={r.lig} onChange={e => setRow(i, { lig: e.target.value.replace(/[^\d.,]/g, "") })} className={inputCls(rowErr[i].lig)} /></td>
-                <td className="px-3 py-2 text-right text-gray-700" title={preview ? Object.entries(preview[i].chem).map(([k, g]) => `${k}: ${g} г`).join(", ") : undefined}>{preview ? preview[i].netWeight.toFixed(2) : "—"}</td>
+                <td className="px-3 py-2">
+                  {/* Наведение на вес — хим. состав части (как на складах); вес подчёркнут пунктиром как подсказка */}
+                  <ChemTip block chem={preview?.[i].chem}>
+                    <input inputMode="decimal" value={r.lig} onChange={e => setRow(i, { lig: e.target.value.replace(/[^\d.,]/g, "") })}
+                      className={`${inputCls(rowErr[i].lig)} ${preview && Object.keys(preview[i].chem).length ? "underline decoration-dotted decoration-gray-400 underline-offset-4 cursor-help" : ""}`} />
+                  </ChemTip>
+                </td>
+                <td className="px-3 py-2 text-right text-gray-700">{preview ? preview[i].netWeight.toFixed(2) : "—"}</td>
                 <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{item.sklad}</td>
                 <td className="px-3 py-2 w-28">
                   {seyfs.length ? <Select value={r.seyf} options={withCur(seyfs, r.seyf)} onChange={v => changeSeyf(i, v)} /> : <span className="text-gray-600">{r.seyf}</span>}
@@ -212,7 +218,7 @@ export function SplitModal({ item, onClose, onConfirm, onJournal }: {
       <p className="text-xs text-gray-500 mt-2">
         {single ? "Позиция в единственном экземпляре: каждая новая — тоже 1 шт., делится только вес. " : ""}
         Изменяются наименование, вес лигатуры{hasQty && !single ? ", количество" : ""}, сейф и полка. Код материала, класс, проба, оборот и склад берутся из исходной позиции без изменений.
-        Химический состав и чистый вес пересчитываются от веса лигатуры части по процентам элементов исходной позиции (состав — во всплывающей подсказке чистого веса).
+        Химический состав и чистый вес пересчитываются от веса лигатуры части по процентам элементов исходной позиции (состав — во всплывающей подсказке при наведении на вес лигатуры).
       </p>
 
       {errors.length > 0 && (
