@@ -1,14 +1,12 @@
 import React, { useState } from "react";
 import { useApp } from "../store/AppContext";
-import { PageHeader, Btn, Modal, Field, Input, Select, useToast, Toast, SortTh, useSort, usePaged, FillerRows,
-} from "../components/ui";
+import { PageHeader, Btn, Modal, Field, Input, Select, useToast, Toast } from "../components/ui";
 import { baseMetal, MAIN_SKLAD, spravValues, isGPKlass, isStoneKlass } from "../data/mock";
 import { num0 } from "../data/chem";
-import { ClipboardCheck, Coins, Gem, FileText, Scale, LucideIcon } from "lucide-react";
+import { Coins, Gem, Scale, LucideIcon } from "lucide-react";
 import { useScreen } from "../router";
 import OpisHraneniyaModal from "../components/OpisHraneniyaModal";
 import BalansDmModal from "../components/BalansDmModal";
-import AktNzpModal from "../components/AktNzpModal";
 
 // ── Инвентаризационная опись ДМ ────────────────────────────────────────────────
 
@@ -179,76 +177,38 @@ function InventarizationOpisModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-const reports: { slug: string; title: string; desc: string; icon: LucideIcon; data: { nom: string; name: string; kol: string; ves: string; status: string }[] }[] = [
-  {
-    slug: "akt-nzp",
-    title: "Акт по итогам инвентаризации НЗП",
-    desc: "Результаты инвентаризации драгоценных металлов в незавершённом производстве: факт, баланс, излишки и недостача по кладовым",
-    icon: ClipboardCheck,
-    data: [],
-  },
+const reports: { slug: string; title: string; desc: string; icon: LucideIcon; }[] = [
   {
     slug: "inv-opis",
     title: "Инвентаризационная опись ДМ",
     desc: "Опись фактических остатков драгоценных металлов на складе с химическим составом позиций",
     icon: Coins,
-    data: [
-      { nom: "5015371", name: "Слиток золота ЗлА-1", kol: "500.25 г", ves: "Сейф №1, Полка 1", status: "Соответствует" },
-      { nom: "5015372", name: "Слиток серебра СрА-2", kol: "1000.50 г", ves: "Сейф №1, Полка 2", status: "Соответствует" },
-      { nom: "5015376", name: "Слиток платины ПлА-1", kol: "300.00 г", ves: "Сейф №1, Полка 1", status: "Соответствует" },
-    ],
   },
   {
     slug: "opis-hraneniya",
     title: "Опись хранения драгоценных материалов",
     desc: "Опись драгоценных металлов и камней на хранении по сейфам и полкам",
     icon: Gem,
-    data: [],
   },
   {
     slug: "balans-sdm",
     title: "Баланс наличия и движения ДМ по СДМ",
     desc: "Факт, учётный баланс и отклонения по сырью и сплавам; остатки, приход и расход драгоценных металлов за период",
     icon: Scale,
-    data: [],
-  },
-  {
-    slug: "nakladnye",
-    title: "Накладные",
-    desc: "Сводный журнал приходных и расходных документов за период",
-    icon: FileText,
-    data: [
-      { nom: "ПО-0342", name: "Приходный ордер", kol: "19.08.2026", ves: "В работе", status: "Открыт" },
-      { nom: "НО-0205", name: "Накладная на передачу ГП", kol: "19.08.2026", ves: "В работе", status: "Открыт" },
-      { nom: "ПО-0341", name: "Приходный ордер", kol: "17.08.2026", ves: "Оформлено", status: "Завершён" },
-    ],
   },
 ];
 
 export function Otchetnost() {
   const { toast, show, clear } = useToast();
-  // Экраны: /otchetnost/report/:slug, /otchetnost/inv-opis, /otchetnost/opis-hraneniya
+  // Экраны: /otchetnost/inv-opis, /otchetnost/opis-hraneniya, /otchetnost/balans-sdm
   const screen = useScreen();
   const showOpisHraneniya = screen.has("opis-hraneniya");
   const setShowOpisHraneniya = (open: boolean) => (open ? screen.openTop("opis-hraneniya") : screen.close("opis-hraneniya"));
-  const showAktNzp = screen.has("akt-nzp");
-  const setShowAktNzp = (open: boolean) => (open ? screen.openTop("akt-nzp") : screen.close("akt-nzp"));
   const showBalans = screen.has("balans-sdm");
   const setShowBalans = (open: boolean) => (open ? screen.openTop("balans-sdm") : screen.close("balans-sdm"));
-  const viewReport = reports.find(r => r.slug === screen.after("report")) ?? null;
   const showInvOpis = screen.has("inv-opis");
-  const setViewReport = (r: typeof reports[0] | null) => (r ? screen.openTop("report", r.slug) : screen.close("report"));
   const setShowInvOpis = (open: boolean) => (open ? screen.openTop("inv-opis") : screen.close("inv-opis"));
 
-  const { sorted: sortedReportRows, sort: reportSort, toggleSort: toggleReportSort } = useSort(viewReport?.data ?? [], {
-    nom: r => r.nom,
-    name: r => r.name,
-    kol: r => r.kol,
-    ves: r => r.ves,
-    status: r => r.status,
-  });
-
-  const pg8 = usePaged(sortedReportRows, "report-rows");
   return (
     <div>
       <PageHeader
@@ -270,62 +230,16 @@ export function Otchetnost() {
               </div>
             </div>
             <div className="flex gap-2">
-              <Btn onClick={() => r.slug === "inv-opis" ? setShowInvOpis(true) : r.slug === "akt-nzp" ? setShowAktNzp(true) : r.slug === "opis-hraneniya" ? setShowOpisHraneniya(true) : r.slug === "balans-sdm" ? setShowBalans(true) : setViewReport(r)}>Просмотр</Btn>
+              <Btn onClick={() => r.slug === "inv-opis" ? setShowInvOpis(true) : r.slug === "opis-hraneniya" ? setShowOpisHraneniya(true) : setShowBalans(true)}>Просмотр</Btn>
               <Btn variant="secondary" onClick={() => show(`Отчёт «${r.title}» экспортирован`)}>Экспорт</Btn>
             </div>
           </div>
         ))}
       </div>
 
-      {viewReport && (
-        <Modal
-          title={viewReport.title}
-          onClose={() => setViewReport(null)}
-          wide
-          footer={
-            <>
-              <Btn variant="secondary" onClick={() => show(`Отчёт экспортирован`)}>Экспорт</Btn>
-              <Btn variant="secondary" onClick={() => setViewReport(null)}>Закрыть</Btn>
-            </>
-          }
-        >
-          <p className="text-sm text-gray-500 mb-4">{viewReport.desc}</p>
-          <table className="w-full text-sm">
-            <thead><tr className="bg-gray-50 text-gray-500 text-xs border-b border-gray-200">
-              <SortTh sortKey="nom" sort={reportSort} onSort={toggleReportSort} className="px-3 py-2">Номер/Код</SortTh>
-              <SortTh sortKey="name" sort={reportSort} onSort={toggleReportSort} className="px-3 py-2">Наименование</SortTh>
-              <SortTh sortKey="kol" sort={reportSort} onSort={toggleReportSort} className="px-3 py-2">Кол-во / Дата</SortTh>
-              <SortTh sortKey="ves" sort={reportSort} onSort={toggleReportSort} className="px-3 py-2">Место / Статус</SortTh>
-              <SortTh sortKey="status" sort={reportSort} onSort={toggleReportSort} className="px-3 py-2">Результат</SortTh>
-            </tr></thead>
-            <tbody className="divide-y divide-gray-100">
-              {pg8.pageItems.map((row, i) => (
-                <tr key={i} className="hover:bg-gray-50">
-                  <td className="px-3 py-2 text-blue-600 font-medium">{row.nom}</td>
-                  <td className="px-3 py-2 font-medium">{row.name}</td>
-                  <td className="px-3 py-2 text-gray-600">{row.kol}</td>
-                  <td className="px-3 py-2 text-gray-600">{row.ves}</td>
-                  <td className="px-3 py-2">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
-                      row.status === "Соответствует" || row.status === "Завершён" || row.status === "В норме"
-                        ? "bg-green-100 text-green-700 border-green-200"
-                        : row.status === "Открыт"
-                          ? "bg-blue-100 text-blue-700 border-blue-200"
-                          : "bg-yellow-100 text-yellow-700 border-yellow-200"
-                    }`}>{row.status}</span>
-                  </td>
-                </tr>
-              ))}
-              <FillerRows count={pg8.fill} cols={5} />
-            </tbody>
-          </table>
-          {pg8.pager}
-        </Modal>
-      )}
       {showInvOpis && <InventarizationOpisModal onClose={() => setShowInvOpis(false)} />}
       {showOpisHraneniya && <OpisHraneniyaModal onClose={() => setShowOpisHraneniya(false)} />}
       {showBalans && <BalansDmModal onClose={() => setShowBalans(false)} />}
-      {showAktNzp && <AktNzpModal onClose={() => setShowAktNzp(false)} />}
       {toast && <Toast message={toast} onDone={clear} />}
     </div>
   );

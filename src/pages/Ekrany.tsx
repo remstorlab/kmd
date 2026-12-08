@@ -109,13 +109,10 @@ export function useScreenGroups(): Group[] {
     ].filter(Boolean) as Screen[] },
     { title: "Отчётность", screens: [
       { title: "Отчётность", path: P["otchetnost"] },
-      { title: "Акт по итогам инвентаризации НЗП", path: `${P["otchetnost"]}/akt-nzp` },
-      { title: "Акт по итогам инвентаризации НЗП — сформирован", path: `${P["otchetnost"]}/akt-nzp/sformirovan` },
       { title: "Опись хранения драгоценных материалов", path: `${P["otchetnost"]}/opis-hraneniya` },
       { title: "Опись хранения драгоценных материалов — сформирована", path: `${P["otchetnost"]}/opis-hraneniya/sformirovana` },
       { title: "Баланс наличия и движения ДМ по СДМ", path: `${P["otchetnost"]}/balans-sdm` },
       { title: "Баланс наличия и движения ДМ по СДМ — сформирован", path: `${P["otchetnost"]}/balans-sdm/sformirovan` },
-      { title: "Накладные", path: `${P["otchetnost"]}/report/nakladnye` },
       { title: "Инвентаризационная опись ДМ", path: `${P["otchetnost"]}/inv-opis` },
       { title: "Инвентаризационная опись ДМ — сформирована", path: `${P["otchetnost"]}/inv-opis/sformirovana` },
     ] },
