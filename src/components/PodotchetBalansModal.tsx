@@ -9,7 +9,7 @@ import { exportReportXlsx, useAutoExport } from "../utils/reportXlsx";
 // ── Баланс ДМ у подотчётных лиц ──────────────────────────────────────────────
 // Позиции, выданные в подотчёт и ещё не возвращённые: операция движения материала «В работе» с типом «Выдача» или
 // «Выдача-Возврат», позиция вкладки «Выдача» сейчас на складе в статусе «В подотчёте».
-// Группировка — по полю «Подотчётное лицо» операции; внутри — по операциям (документам).
+// Группировка — по полю «Подотчётное лицо» операции; у позиции — вид и дата создания операции.
 // Колонки химического состава — только элементы со значением > 0 хотя бы у одной позиции отчёта.
 
 const ALL_PERSONS = "Все подотчётные лица";
@@ -24,7 +24,8 @@ const longToday = () => {
 
 interface Row {
   person: string;
-  doc: string;
+  // Дата создания операции движения (ДД.ММ.ГГГГ)
+  date: string;
   vid: string;
   code: string;
   proba: string;
@@ -61,7 +62,8 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
     const code = it.metal || p.metal || "";
     return [{
       person: o.responsible || "Не указано",
-      doc: `${o.docType || "Документ"} № ${o.document} от ${o.date}`,
+      // Дата создания операции; у операций без отметки создания — дата операции
+      date: o.createdAt ? new Date(o.createdAt).toLocaleDateString("ru-RU") : o.date,
       vid: o.vid,
       code,
       proba: it.proba ? String(it.proba).replace(".", ",") : "-",
@@ -81,7 +83,7 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
   const groups = Array.from(new Set(rows.map(r => r.person))).sort((a, b) => a.localeCompare(b, "ru"))
     .map(p => ({ person: p, rows: rows.filter(r => r.person === p) }));
 
-  const cols = ["№ п/п", "Документ движения", "Вид операции", "Код ДМ", "Код Лиг.", "Наименование", "Класс", "Номенкл. номер", "Кол-во, шт", "Вес лигатурный (г)"];
+  const cols = ["№ п/п", "Вид операции", "Дата", "Код ДМ", "Код Лиг.", "Наименование", "Класс", "Номенкл. номер", "Кол-во, шт", "Вес лигатурный (г)"];
   const colCount = cols.length + els.length;
   const cell = "border border-black px-1 py-1";
 
@@ -170,8 +172,8 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
                         return (
                           <tr key={`${g.person}-${r.nomenkl}-${n}`}>
                             <td className={cell}>{n}</td>
-                            <td className={`${cell} text-left px-2`}>{r.doc}</td>
                             <td className={`${cell} text-left px-2`}>{r.vid}</td>
+                            <td data-xls="text" className={`${cell} whitespace-nowrap`}>{r.date}</td>
                             <td className={`${cell} font-mono`}>{r.code || "-"}</td>
                             <td data-xls="text" className={cell}>{r.proba}</td>
                             <td className={`${cell} text-left px-2`}>{r.name}</td>
