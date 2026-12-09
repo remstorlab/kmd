@@ -113,6 +113,8 @@ export function useScreenGroups(): Group[] {
       { title: "Опись хранения драгоценных материалов — сформирована", path: `${P["otchetnost"]}/opis-hraneniya/sformirovana` },
       { title: "Баланс наличия и движения ДМ по СДМ", path: `${P["otchetnost"]}/balans-sdm` },
       { title: "Баланс наличия и движения ДМ по СДМ — сформирован", path: `${P["otchetnost"]}/balans-sdm/sformirovan` },
+      { title: "Баланс ДМ у подотчётных лиц", path: `${P["otchetnost"]}/balans-podotchet` },
+      { title: "Баланс ДМ у подотчётных лиц — сформирован", path: `${P["otchetnost"]}/balans-podotchet/sformirovan` },
       { title: "Инвентаризационная опись ДМ", path: `${P["otchetnost"]}/inv-opis` },
       { title: "Инвентаризационная опись ДМ — сформирована", path: `${P["otchetnost"]}/inv-opis/sformirovana` },
     ] },

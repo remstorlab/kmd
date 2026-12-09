@@ -4,10 +4,11 @@ import { useApp } from "../store/AppContext";
 import { PageHeader, Btn, Modal, Field, Input, Select, useToast, Toast } from "../components/ui";
 import { baseMetal, MAIN_SKLAD, spravValues, isGPKlass, isStoneKlass } from "../data/mock";
 import { num0 } from "../data/chem";
-import { Coins, Gem, Scale, LucideIcon } from "lucide-react";
+import { Coins, Gem, Scale, UserCheck, LucideIcon } from "lucide-react";
 import { useScreen } from "../router";
 import OpisHraneniyaModal from "../components/OpisHraneniyaModal";
 import BalansDmModal from "../components/BalansDmModal";
+import PodotchetBalansModal from "../components/PodotchetBalansModal";
 
 // ── Инвентаризационная опись ДМ ────────────────────────────────────────────────
 
@@ -204,6 +205,12 @@ const reports: { slug: string; title: string; desc: string; icon: LucideIcon; }[
     desc: "Факт, учётный баланс и отклонения по сырью и сплавам; остатки, приход и расход драгоценных металлов за период",
     icon: Scale,
   },
+  {
+    slug: "balans-podotchet",
+    title: "Баланс ДМ у подотчётных лиц",
+    desc: "Позиции в подотчёте по открытым операциям выдачи: по подотчётным лицам и документам движения, с массой металлов в чистоте",
+    icon: UserCheck,
+  },
 ];
 
 export function Otchetnost() {
@@ -214,13 +221,15 @@ export function Otchetnost() {
   const setShowOpisHraneniya = (open: boolean) => (open ? screen.openTop("opis-hraneniya") : screen.close("opis-hraneniya"));
   const showBalans = screen.has("balans-sdm");
   const setShowBalans = (open: boolean) => (open ? screen.openTop("balans-sdm") : screen.close("balans-sdm"));
+  const showPodotchet = screen.has("balans-podotchet");
+  const setShowPodotchet = (open: boolean) => (open ? screen.openTop("balans-podotchet") : screen.close("balans-podotchet"));
   const showInvOpis = screen.has("inv-opis");
   const setShowInvOpis = (open: boolean) => (open ? screen.openTop("inv-opis") : screen.close("inv-opis"));
   // Отчёт, открытый кнопкой «Экспорт» на карточке: формируется с параметрами по умолчанию и выгружается в Excel
   const [autoExport, setAutoExport] = useState("");
   const open = (slug: string, exp = false) => {
     setAutoExport(exp ? slug : "");
-    if (slug === "inv-opis") setShowInvOpis(true); else if (slug === "opis-hraneniya") setShowOpisHraneniya(true); else setShowBalans(true);
+    if (slug === "inv-opis") setShowInvOpis(true); else if (slug === "opis-hraneniya") setShowOpisHraneniya(true); else if (slug === "balans-podotchet") setShowPodotchet(true); else setShowBalans(true);
   };
 
   return (
@@ -254,6 +263,7 @@ export function Otchetnost() {
       {showInvOpis && <InventarizationOpisModal autoExport={autoExport === "inv-opis"} onClose={() => setShowInvOpis(false)} />}
       {showOpisHraneniya && <OpisHraneniyaModal autoExport={autoExport === "opis-hraneniya"} onClose={() => setShowOpisHraneniya(false)} />}
       {showBalans && <BalansDmModal autoExport={autoExport === "balans-sdm"} onClose={() => setShowBalans(false)} />}
+      {showPodotchet && <PodotchetBalansModal autoExport={autoExport === "balans-podotchet"} onClose={() => setShowPodotchet(false)} />}
       {toast && <Toast message={toast} onDone={clear} />}
     </div>
   );
