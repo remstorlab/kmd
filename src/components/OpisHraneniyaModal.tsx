@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { exportReportXlsx, useAutoExport } from "../utils/reportXlsx";
 import { useApp } from "../store/AppContext";
 import { Btn, Modal, Field, Input, Select, MultiSelect, KlassSelect, MaterialCodeSelect, useMaterialCodeLabel, useToast, Toast } from "./ui";
 import { ChemComposition, baseMetal, isGPKlass, isStoneKlass, spravValues, MAIN_SKLAD } from "../data/mock";
@@ -7,7 +8,7 @@ import { useScreen } from "../router";
 // ── Опись хранения драгоценных материалов (металлы и камни) ───────────────────
 // Форма по шаблону «Опись хранения драгоценных металлов»: по сейфам и полкам,
 // масса металлов в чистоте — по справочнику «Химический состав» (признак «Отображать в ДМ»),
-// для драгоценных камней — количество и масса в каратах.
+// драгоценные камни — строками с количеством (без колонок массы камней).
 
 const ALL = "Все";
 const ALL_KLASS = "Все классы";
@@ -21,7 +22,6 @@ const ALL_STATUSES = "Все статусы";
 const NO_PLACE = "Без места хранения";
 
 const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
-const CARAT_G = 0.2;
 
 // «Сейф №1, Полка 2» / «Сейф 1/Полка 2» → номера сейфа и полки
 const parsePlace = (loc: string) => ({
@@ -35,6 +35,7 @@ const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+const isoRu = (iso: string) => iso.split("-").reverse().join(".");
 const nowHour = () => String(new Date().getHours()).padStart(2, "0");
 const dateCls = "w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white";
 const num = (v: string | undefined) => {
@@ -70,7 +71,7 @@ interface OpisRow {
   stone: boolean;
 }
 
-export default function OpisHraneniyaModal({ onClose }: { onClose: () => void }) {
+export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: () => void; autoExport?: boolean }) {
   const { dmItems, gpItems, materialCodes, chemElements } = useApp();
   const codeLabel = useMaterialCodeLabel();
   const { toast, show, clear } = useToast();
@@ -136,7 +137,6 @@ export default function OpisHraneniyaModal({ onClose }: { onClose: () => void })
   // Столбцы «Масса металлов в чистоте» формируются динамически: только элементы справочника «Химический состав»,
   // значение которых > 0 хотя бы у одной позиции описи (порядок — как в справочнике); где значения нет — «-»
   const metals = chemElements.filter(e => rows.some(r => metalMass(r, e.id) > 0));
-  const showStones = type !== TYPE_METALS;
   const showMetals = type !== TYPE_STONES;
   const hasMetalCols = showMetals && metals.length > 0;
 
@@ -151,8 +151,6 @@ export default function OpisHraneniyaModal({ onClose }: { onClose: () => void })
   const sum = (list: OpisRow[]) => ({
     qty: list.reduce((s, r) => s + r.qty, 0),
     lig: list.filter(r => !r.stone).reduce((s, r) => s + r.ligWeight, 0),
-    stoneQty: list.filter(r => r.stone).reduce((s, r) => s + r.qty, 0),
-    carat: list.filter(r => r.stone).reduce((s, r) => s + r.ligWeight / CARAT_G, 0),
     metals: Object.fromEntries(metals.map(m => [m.id, list.reduce((s, r) => s + metalMass(r, m.id), 0)])),
   });
 
@@ -163,9 +161,8 @@ export default function OpisHraneniyaModal({ onClose }: { onClose: () => void })
 
   // Нумерация столбцов шаблона
   const cols = [
-    "№ п/п", "Код ДМ", "Код Лиг.", "Наименование изделия, лигатуры, полуфабриката, камней и т.д.", "Номенкл. номер", "Кол-во",
+    "№ п/п", "Код ДМ", "Код Лиг.", "Наименование изделия, лигатуры, полуфабриката, камней и т.д.", "Класс", "Номенкл. номер", "Кол-во, шт",
     ...(showMetals ? ["Лигатурный вес (г)"] : []),
-    ...(showStones ? ["Камни, шт", "Масса камней (кар)"] : []),
     ...(hasMetalCols ? metals.map(m => m.name) : []),
   ];
   const fixedCols = cols.length - (hasMetalCols ? metals.length : 0);
@@ -175,19 +172,21 @@ export default function OpisHraneniyaModal({ onClose }: { onClose: () => void })
     const t = sum(list);
     return (
       <tr className={bold ? "font-bold" : "font-semibold bg-gray-50"}>
-        <td colSpan={5} className={`${cell} text-right px-2`}>{label}</td>
-        <td className={`${cell} text-right`}>{t.qty}</td>
+        <td colSpan={6} className={`${cell} text-right px-2`}>{label}</td>
+        <td data-xls="int" className={`${cell} text-right`}>{t.qty}</td>
         {showMetals && <td className={`${cell} text-right`}>{fmt(t.lig)}</td>}
-        {showStones && <>
-          <td className={`${cell} text-right`}>{t.stoneQty || "-"}</td>
-          <td className={`${cell} text-right`}>{fmt(t.carat)}</td>
-        </>}
         {hasMetalCols && metals.map(m => <td key={m.id} className={`${cell} text-right`}>{fmt(t.metals[m.id])}</td>)}
       </tr>
     );
   };
 
   let n = 0;
+  const reportRef = useRef<HTMLDivElement>(null);
+  const exportXlsx = () => {
+    exportReportXlsx(reportRef.current, "Опись хранения", `Опись хранения драгоценных материалов ${sklad} на ${isoRu(onDate)}.xlsx`);
+    show("Отчёт выгружен в Excel");
+  };
+  useAutoExport(autoExport, generated, setGenerated, exportXlsx);
 
   return (
     <Modal
@@ -196,7 +195,7 @@ export default function OpisHraneniyaModal({ onClose }: { onClose: () => void })
       extraWide
       footer={<>
         {generated && <Btn variant="secondary" onClick={() => show("Опись отправлена на печать")}>Печать</Btn>}
-        <Btn variant="secondary" onClick={() => show("Отчёт экспортирован")}>Экспорт</Btn>
+        <Btn variant="secondary" onClick={exportXlsx} disabled={!generated}>Экспорт в Excel</Btn>
         <Btn variant="secondary" onClick={onClose}>Закрыть</Btn>
       </>}
     >
@@ -232,7 +231,7 @@ export default function OpisHraneniyaModal({ onClose }: { onClose: () => void })
           Задайте параметры и нажмите «Сформировать» для формирования описи
         </div>
       ) : (
-        <div className="border border-gray-300 bg-white p-6 text-black text-xs">
+        <div ref={reportRef} className="border border-gray-300 bg-white p-6 text-black text-xs">
           <div className="text-center leading-relaxed mb-4">
             <p className="text-sm">
               <span className="font-bold uppercase">Опись хранения драгоценных материалов</span>
@@ -279,15 +278,12 @@ export default function OpisHraneniyaModal({ onClose }: { onClose: () => void })
                             <td className={cell}>{n}</td>
                             {/* Код ДМ — код материала (только код), Код Лиг. — проба */}
                             <td className={`${cell} font-mono`}>{r.code || "-"}</td>
-                            <td className={cell}>{r.stone || !r.proba ? "-" : String(r.proba).replace(".", ",")}</td>
+                            <td data-xls="text" className={cell}>{r.stone || !r.proba ? "-" : String(r.proba).replace(".", ",")}</td>
                             <td className={`${cell} text-left px-2`}>{r.name}</td>
+                            <td className={`${cell} text-left px-2 whitespace-nowrap`}>{r.klass || "-"}</td>
                             <td className={cell}>{r.nomenkl}</td>
-                            <td className={`${cell} text-right`}>{r.qty} {r.unit}</td>
+                            <td data-xls="int" className={`${cell} text-right`}>{r.qty}</td>
                             {showMetals && <td className={`${cell} text-right`}>{r.stone ? "-" : fmt(r.ligWeight)}</td>}
-                            {showStones && <>
-                              <td className={`${cell} text-right`}>{r.stone ? r.qty : "-"}</td>
-                              <td className={`${cell} text-right`}>{r.stone ? fmt(r.ligWeight / CARAT_G) : "-"}</td>
-                            </>}
                             {hasMetalCols && metals.map(m => <td key={m.id} className={`${cell} text-right`}>{fmt(metalMass(r, m.id))}</td>)}
                           </tr>
                         );
@@ -304,14 +300,14 @@ export default function OpisHraneniyaModal({ onClose }: { onClose: () => void })
           <div className="grid grid-cols-2 gap-10 mt-4">
             <div>
               <p className="mb-1">Материально-ответственное лицо</p>
-              <div className="grid grid-cols-2 gap-4 text-center">
+              <div data-xls="sign" className="grid grid-cols-2 gap-4 text-center">
                 <div><div className="border-b border-black h-6"></div><span>(подпись)</span></div>
                 <div><div className="border-b border-black h-6"></div><span>(Ф.И.О.)</span></div>
               </div>
             </div>
             <div>
               <p className="mb-1">Проверил</p>
-              <div className="grid grid-cols-2 gap-4 text-center">
+              <div data-xls="sign" className="grid grid-cols-2 gap-4 text-center">
                 <div><div className="border-b border-black h-6"></div><span>(подпись)</span></div>
                 <div><div className="border-b border-black h-6"></div><span>(Ф.И.О.)</span></div>
               </div>

@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { exportReportXlsx, useAutoExport } from "../utils/reportXlsx";
 import { useApp } from "../store/AppContext";
 import { PageHeader, Btn, Modal, Field, Input, Select, useToast, Toast } from "../components/ui";
 import { baseMetal, MAIN_SKLAD, spravValues, isGPKlass, isStoneKlass } from "../data/mock";
@@ -10,7 +11,7 @@ import BalansDmModal from "../components/BalansDmModal";
 
 // ── Инвентаризационная опись ДМ ────────────────────────────────────────────────
 
-function InventarizationOpisModal({ onClose }: { onClose: () => void }) {
+function InventarizationOpisModal({ onClose, autoExport }: { onClose: () => void; autoExport?: boolean }) {
   const { dmItems, materialCodes, chemElements } = useApp();
   const { toast, show, clear } = useToast();
   const [onDate, setOnDate] = useState(() => new Date().toLocaleDateString("ru-RU"));
@@ -43,8 +44,15 @@ function InventarizationOpisModal({ onClose }: { onClose: () => void }) {
   const chemCols = Math.max(els.length, 1);
   const colCount = 5 + chemCols;
 
+  const reportRef = useRef<HTMLDivElement>(null);
+  const exportXlsx = () => {
+    exportReportXlsx(reportRef.current, "Инвентаризационная опись", `Инвентаризационная опись ДМ ${sklad} на ${onDate}.xlsx`);
+    show("Отчёт выгружен в Excel");
+  };
+  useAutoExport(autoExport, generated, setGenerated, exportXlsx);
+
   const SignRow = () => (
-    <div className="grid grid-cols-3 gap-8 text-xs text-center mb-2">
+    <div data-xls="sign" className="grid grid-cols-3 gap-8 text-xs text-center mb-2">
       <div><div className="border-b border-black h-6"></div><span>(подпись)</span></div>
       <div><div className="border-b border-black h-6"></div><span>(дата)</span></div>
       <div><div className="border-b border-black h-6"></div><span>(Ф.И.О.)</span></div>
@@ -58,7 +66,7 @@ function InventarizationOpisModal({ onClose }: { onClose: () => void }) {
       extraWide
       footer={
         <>
-          <Btn variant="secondary" onClick={() => show("Отчёт экспортирован")}>Экспорт</Btn>
+          <Btn variant="secondary" onClick={exportXlsx} disabled={!generated}>Экспорт в Excel</Btn>
           <Btn variant="secondary" onClick={onClose}>Закрыть</Btn>
         </>
       }
@@ -74,7 +82,7 @@ function InventarizationOpisModal({ onClose }: { onClose: () => void }) {
           Задайте параметры и нажмите «Сформировать» для формирования описи
         </div>
       ) : (
-        <div className="border border-gray-300 bg-white p-6 text-black text-xs">
+        <div ref={reportRef} className="border border-gray-300 bg-white p-6 text-black text-xs">
           <div className="text-center leading-snug mb-4">
             <p className="font-bold uppercase">Республиканское государственное предприятие</p>
             <p className="font-bold uppercase">Казахстанский монетный двор</p>
@@ -139,7 +147,7 @@ function InventarizationOpisModal({ onClose }: { onClose: () => void }) {
                 {rows.map((r, i) => (
                   <tr key={i}>
                     <td className="border border-black px-1 py-1 font-mono">{r.kodDm}</td>
-                    <td className="border border-black px-1 py-1">{r.kodLig}</td>
+                    <td data-xls="text" className="border border-black px-1 py-1">{r.kodLig}</td>
                     <td className="border border-black px-2 py-1 text-left">{r.name}</td>
                     <td className="border border-black px-1 py-1">{r.nomenkl}</td>
                     <td className="border border-black px-1 py-1 text-right">{fmt(r.ligWeight)}</td>
@@ -208,6 +216,12 @@ export function Otchetnost() {
   const setShowBalans = (open: boolean) => (open ? screen.openTop("balans-sdm") : screen.close("balans-sdm"));
   const showInvOpis = screen.has("inv-opis");
   const setShowInvOpis = (open: boolean) => (open ? screen.openTop("inv-opis") : screen.close("inv-opis"));
+  // Отчёт, открытый кнопкой «Экспорт» на карточке: формируется с параметрами по умолчанию и выгружается в Excel
+  const [autoExport, setAutoExport] = useState("");
+  const open = (slug: string, exp = false) => {
+    setAutoExport(exp ? slug : "");
+    if (slug === "inv-opis") setShowInvOpis(true); else if (slug === "opis-hraneniya") setShowOpisHraneniya(true); else setShowBalans(true);
+  };
 
   return (
     <div>
@@ -230,16 +244,16 @@ export function Otchetnost() {
               </div>
             </div>
             <div className="flex gap-2">
-              <Btn onClick={() => r.slug === "inv-opis" ? setShowInvOpis(true) : r.slug === "opis-hraneniya" ? setShowOpisHraneniya(true) : setShowBalans(true)}>Просмотр</Btn>
-              <Btn variant="secondary" onClick={() => show(`Отчёт «${r.title}» экспортирован`)}>Экспорт</Btn>
+              <Btn onClick={() => open(r.slug)}>Просмотр</Btn>
+              <Btn variant="secondary" onClick={() => open(r.slug, true)}>Экспорт в Excel</Btn>
             </div>
           </div>
         ))}
       </div>
 
-      {showInvOpis && <InventarizationOpisModal onClose={() => setShowInvOpis(false)} />}
-      {showOpisHraneniya && <OpisHraneniyaModal onClose={() => setShowOpisHraneniya(false)} />}
-      {showBalans && <BalansDmModal onClose={() => setShowBalans(false)} />}
+      {showInvOpis && <InventarizationOpisModal autoExport={autoExport === "inv-opis"} onClose={() => setShowInvOpis(false)} />}
+      {showOpisHraneniya && <OpisHraneniyaModal autoExport={autoExport === "opis-hraneniya"} onClose={() => setShowOpisHraneniya(false)} />}
+      {showBalans && <BalansDmModal autoExport={autoExport === "balans-sdm"} onClose={() => setShowBalans(false)} />}
       {toast && <Toast message={toast} onDone={clear} />}
     </div>
   );

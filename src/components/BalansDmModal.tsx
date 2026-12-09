@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { exportReportXlsx, useAutoExport } from "../utils/reportXlsx";
 import { useApp } from "../store/AppContext";
 import { Btn, Modal, Field, Select, useToast, Toast, parseRuDate } from "./ui";
 import { ChemComposition, OperPosition, SkladDoc, VydachaDocPosition, baseMetal, isStoneKlass, spravValues, opVydacha, opVozvrat, MAIN_SKLAD } from "../data/mock";
@@ -32,15 +33,16 @@ const num = (v: string | undefined) => {
   const n = parseFloat(String(v ?? "").replace(",", ".").replace(/\s/g, ""));
   return Number.isFinite(n) ? n : 0;
 };
-const fmt = (v: number) => (Math.abs(v) < 0.005 ? "0.00" : v.toFixed(2));
-const fmtDelta = (v: number) => (Math.abs(v) < 0.005 ? "0.00" : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`);
+// Масса, г: два знака, десятичная запятая (как в остальных отчётах)
+const fmt = (v: number) => (Math.abs(v) < 0.005 ? "0,00" : v.toFixed(2).replace(".", ","));
+const fmtDelta = (v: number) => (Math.abs(v) < 0.005 ? "0,00" : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2).replace(".", ",")}`);
 
 type Kind = "raw" | "alloy";
 const KIND_LABEL: Record<Kind, string> = { raw: "Сырьё", alloy: "Сплавы" };
 
 interface Mass { code: string; netWeight: number; chem?: ChemComposition }
 
-export default function BalansDmModal({ onClose }: { onClose: () => void }) {
+export default function BalansDmModal({ onClose, autoExport }: { onClose: () => void; autoExport?: boolean }) {
   const { dmItems, gpItems, operations, skladDocs, vydachaDocs, materialCodes, chemElements } = useApp();
   const { toast, show, clear } = useToast();
   // Сформированный отчёт — …/balans-sdm/sformirovan
@@ -66,7 +68,7 @@ export default function BalansDmModal({ onClose }: { onClose: () => void }) {
   // Фактические массы по результатам взвешивания: «<металл>|<raw|alloy>» → г
   const [fact, setFact] = useState<Record<string, string>>({});
 
-  const metals = metal === ALL_METALS ? allMetals : allMetals.filter(m => m.name === metal);
+  const selMetals = metal === ALL_METALS ? allMetals : allMetals.filter(m => m.name === metal);
   const canGenerate = !!sklad && !!dateFrom && !!dateTo && dateFrom <= dateTo;
 
   // Сырьё — чистые металлы, остальное — сплавы
@@ -163,6 +165,19 @@ export default function BalansDmModal({ onClose }: { onClose: () => void }) {
 
   // Баланс по видам (сырьё / сплавы) на дату окончания
   const balanceKind = (id: string, kind: Kind) => endKind(id, kind);
+
+  // Колонки металлов — только те, по которым есть остаток или движение за период (нулевые колонки не выводятся);
+  // если по выбранным металлам ничего нет — выводятся выбранные
+  const nz = (v: number) => Math.abs(v) >= 0.005;
+  const active = selMetals.filter(m => nz(startBalance(m.id)) || nz(inSum(m.id)) || nz(outSum(m.id)) || nz(endBalance(m.id)));
+  const metals = active.length ? active : selMetals;
+
+  const reportRef = useRef<HTMLDivElement>(null);
+  const exportXlsx = () => {
+    exportReportXlsx(reportRef.current, "Баланс ДМ", `Баланс наличия и движения ДМ ${sklad} ${isoToRu(dateFrom)}-${isoToRu(dateTo)}.xlsx`);
+    show("Отчёт выгружен в Excel");
+  };
+  useAutoExport(autoExport, generated, setGenerated, exportXlsx);
   const factKey = (id: string, kind: Kind) => `${id}|${kind}`;
   const factOf = (id: string, kind: Kind) => (fact[factKey(id, kind)] !== undefined ? num(fact[factKey(id, kind)]) : balanceKind(id, kind));
 
@@ -198,7 +213,7 @@ export default function BalansDmModal({ onClose }: { onClose: () => void }) {
   const fromRu = isoToRu(dateFrom);
 
   const SignRow = ({ role }: { role: string }) => (
-    <div className="grid grid-cols-[220px_1fr_1fr_1fr] gap-6 items-end mb-3">
+    <div data-xls="sign" className="grid grid-cols-[220px_1fr_1fr_1fr] gap-6 items-end mb-3">
       <span>{role}</span>
       <div className="text-center"><div className="border-b border-black h-5"></div><span className="text-[10px]">(подпись)</span></div>
       <div className="text-center"><div className="border-b border-black h-5"></div><span className="text-[10px]">(дата)</span></div>
@@ -213,7 +228,7 @@ export default function BalansDmModal({ onClose }: { onClose: () => void }) {
       extraWide
       footer={<>
         {generated && <Btn variant="secondary" onClick={() => show("Баланс отправлен на печать")}>Печать</Btn>}
-        <Btn variant="secondary" onClick={() => show("Отчёт экспортирован")}>Экспорт</Btn>
+        <Btn variant="secondary" onClick={exportXlsx} disabled={!generated}>Экспорт в Excel</Btn>
         <Btn variant="secondary" onClick={onClose}>Закрыть</Btn>
       </>}
     >
@@ -239,7 +254,7 @@ export default function BalansDmModal({ onClose }: { onClose: () => void }) {
           Задайте параметры и нажмите «Сформировать» для формирования баланса
         </div>
       ) : (
-        <div className="border border-gray-300 bg-white p-6 text-black text-xs">
+        <div ref={reportRef} className="border border-gray-300 bg-white p-6 text-black text-xs">
           <div className="mb-5 leading-relaxed">
             <h2 className="text-center font-bold text-sm tracking-[0.4em] mb-1">БАЛАНС</h2>
             <p className="text-center text-sm">Наличия и движения драгоценных металлов</p>
@@ -310,7 +325,7 @@ export default function BalansDmModal({ onClose }: { onClose: () => void }) {
               </tbody>
             </table>
           </div>
-          <p className="text-[10px] text-gray-500 mb-6">«Факт» заполнен учётным остатком — при расхождении введите массу по результатам взвешивания, отклонение пересчитается.</p>
+          <p data-xls="skip" className="text-[10px] text-gray-500 mb-6">«Факт» заполнен учётным остатком — при расхождении введите массу по результатам взвешивания, отклонение пересчитается.</p>
 
           {/* Таблица 2: Движение */}
           <div className="overflow-x-auto mb-8">
