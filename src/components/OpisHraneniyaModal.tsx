@@ -45,15 +45,6 @@ const num = (v: string | undefined) => {
   return Number.isFinite(n) ? n : 0;
 };
 const fmt = (v: number, d = 2) => (v ? v.toFixed(d).replace(".", ",") : "-");
-// «Золото» → «золота», «Платина» → «платины», «Палладий» → «палладия» (подзаголовки столбцов массы металлов)
-const genitive = (name: string) => {
-  const w = name.toLowerCase();
-  if (w.endsWith("ий")) return w.slice(0, -2) + "ия";
-  if (w.endsWith("о")) return w.slice(0, -1) + "а";
-  if (w.endsWith("а")) return w.slice(0, -1) + "ы";
-  if (w.endsWith("ь")) return w.slice(0, -1) + "и";
-  return w;
-};
 
 interface OpisRow {
   name: string;
@@ -263,7 +254,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
                     {hasMetalCols && <th colSpan={metals.length} className={`${cell} font-semibold`}>Масса металлов в чистоте (г)</th>}
                   </tr>
                   {hasMetalCols && (
-                    <tr>{metals.map(m => <th key={m.id} className={`${cell} font-semibold whitespace-nowrap`}>{genitive(m.name)} ({m.shortName})</th>)}</tr>
+                    <tr>{metals.map(m => <th key={m.id} className={`${cell} font-semibold whitespace-nowrap`}>{m.name} ({m.shortName})</th>)}</tr>
                   )}
                   <tr>{cols.map((_, i) => <th key={i} className={`${cell} font-normal py-0.5`}>{i + 1}</th>)}</tr>
                 </thead>

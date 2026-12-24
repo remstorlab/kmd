@@ -247,7 +247,7 @@ export default function BalansDmModal({ onClose, autoExport }: { onClose: () => 
           <label className="block text-xs font-medium text-gray-500 mb-1">Период по<span className="text-red-500 ml-0.5">*</span></label>
           <input type="date" value={dateTo} min={dateFrom || undefined} onChange={e => setDateTo(e.target.value)} className={dateCls} />
         </div>
-        <Field label="Драгоценный металл"><Select value={metal} options={[ALL_METALS, ...allMetals.map(m => m.name)]} onChange={setMetal} /></Field>
+        <Field label="Драгоценный металл"><Select value={metal} options={[ALL_METALS, ...allMetals.map(m => m.name)]} onChange={setMetal} optionLabel={v => { const m = allMetals.find(x => x.name === v); return m ? `${m.name} (${m.shortName})` : v; }} /></Field>
         <button onClick={() => { setSklad(MAIN_SKLAD); setDateFrom(defaultFrom); setDateTo(isoOf(new Date())); setMetal(ALL_METALS); setFact({}); }}
           className="h-9 px-3 text-sm text-gray-600 border border-gray-200 rounded-lg bg-white hover:bg-gray-50">Сбросить</button>
         <Btn onClick={() => { reform(); setGenerated(true); }} disabled={!canGenerate}>Сформировать</Btn>
@@ -277,7 +277,7 @@ export default function BalansDmModal({ onClose, autoExport }: { onClose: () => 
                   <th rowSpan={3} className={`${cell} align-middle font-semibold w-40`}>Наименование</th>
                   <th colSpan={metals.length * 3} className={`${cell} font-semibold`}>Металлы, г</th>
                 </tr>
-                <tr>{metals.map(m => <th key={m.id} colSpan={3} className={`${cell} font-semibold`}>{m.name}</th>)}</tr>
+                <tr>{metals.map(m => <th key={m.id} colSpan={3} className={`${cell} font-semibold`}>{m.name} ({m.shortName})</th>)}</tr>
                 <tr>
                   {metals.map(m => (
                     <React.Fragment key={m.id}>
@@ -339,9 +339,9 @@ export default function BalansDmModal({ onClose, autoExport }: { onClose: () => 
                 <tr>
                   <th rowSpan={metals.length > 1 ? 2 : 1} className={`${cell} align-middle font-semibold w-48`}>Наименование</th>
                   <th rowSpan={metals.length > 1 ? 2 : 1} className={`${cell} align-middle font-semibold`}>Наименование документа</th>
-                  <th colSpan={metals.length} className={`${cell} font-semibold`}>Масса в чистоте (г){metals.length === 1 ? ` — ${metals[0].name.toLowerCase()}` : ""}</th>
+                  <th colSpan={metals.length} className={`${cell} font-semibold`}>Масса в чистоте (г){metals.length === 1 ? ` — ${metals[0].name} (${metals[0].shortName})` : ""}</th>
                 </tr>
-                {metals.length > 1 && <tr>{metals.map(m => <th key={m.id} className={`${cell} font-normal`}>{m.name}</th>)}</tr>}
+                {metals.length > 1 && <tr>{metals.map(m => <th key={m.id} className={`${cell} font-normal`}>{m.name} ({m.shortName})</th>)}</tr>}
               </thead>
               <tbody>
                 <tr className="font-semibold">
