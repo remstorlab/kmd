@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { exportReportXlsx, useAutoExport } from "../utils/reportXlsx";
 import { useApp } from "../store/AppContext";
 import { Btn, Modal, Field, Input, Select, MultiSelect, KlassSelect, MaterialCodeSelect, useMaterialCodeLabel, useToast, Toast } from "./ui";
-import { ChemComposition, baseMetal, isGPKlass, isStoneKlass, spravValues, MAIN_SKLAD } from "../data/mock";
+import { ChemComposition, baseMetal, isStoneKlass, spravValues, MAIN_SKLAD } from "../data/mock";
 import { useScreen } from "../router";
 import ReportActions from "./ReportActions";
 import ReportStamp, { useFormedAt } from "./ReportStamp";
@@ -16,9 +16,6 @@ import { fmtTime } from "../utils/reportStamp";
 const ALL = "Все";
 const ALL_KLASS = "Все классы";
 const ALL_CODES = "Все коды";
-const TYPE_ALL = "Металлы и камни";
-const TYPE_METALS = "Драгоценные металлы";
-const TYPE_STONES = "Драгоценные камни";
 // По умолчанию — позиции на хранении (на складе и в резерве)
 const ST_STORAGE = ["На складе", "Резерв"];
 const ALL_STATUSES = "Все статусы";
@@ -65,7 +62,7 @@ interface OpisRow {
 }
 
 export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: () => void; autoExport?: boolean }) {
-  const { dmItems, gpItems, materialCodes, chemElements } = useApp();
+  const { dmItems, gpItems, materialCodes, chemElements, storageLocations, statusDicts } = useApp();
   const codeLabel = useMaterialCodeLabel();
   const { toast, show, clear } = useToast();
   // Сформированная опись — …/opis-hraneniya/sformirovana
@@ -93,31 +90,30 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
   const [onDate, setOnDate] = useState(todayIso);
   const [seyf, setSeyf] = useState(ALL);
   const [polka, setPolka] = useState(ALL);
-  const [type, setType] = useState(TYPE_ALL);
   const [klass, setKlass] = useState(ALL_KLASS);
   const [code, setCode] = useState(ALL_CODES);
   const [status, setStatus] = useState<string[]>(ST_STORAGE);
-  const [withGp, setWithGp] = useState(true);
   const [search, setSearch] = useState("");
 
-  const seyfs = [ALL, ...Array.from(new Set(inSklad.map(r => r.seyf).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ru", { numeric: true }))];
-  const polkas = [ALL, ...Array.from(new Set(inSklad.filter(r => seyf === ALL || r.seyf === seyf).map(r => r.polka).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ru", { numeric: true }))];
-  const statuses = Array.from(new Set([...ST_STORAGE, ...all.map(r => r.status)]));
+  // Значения фильтров — из справочников: сейфы и полки — «Места хранения» выбранного склада, статусы — «Статусы позиций»
+  const byNum = (a: string, b: string) => a.localeCompare(b, "ru", { numeric: true });
+  const places = storageLocations.filter(l => l.sklad === sklad);
+  const seyfs = [ALL, ...Array.from(new Set(places.map(l => l.seyfNum))).sort(byNum)];
+  const polkas = [ALL, ...Array.from(new Set(places.filter(l => seyf === ALL || l.seyfNum === seyf).map(l => l.polkaNum))).sort(byNum)];
+  const statuses = statusDicts.find(d => d.group === "pozicii")?.items.map(i => i.name) ?? ST_STORAGE;
 
   const reset = () => {
-    setOnDate(todayIso()); setSklad(MAIN_SKLAD); setSeyf(ALL); setPolka(ALL); setType(TYPE_ALL);
-    setKlass(ALL_KLASS); setCode(ALL_CODES); setStatus(ST_STORAGE); setWithGp(true); setSearch("");
+    setOnDate(todayIso()); setSklad(MAIN_SKLAD); setSeyf(ALL); setPolka(ALL);
+    setKlass(ALL_KLASS); setCode(ALL_CODES); setStatus(ST_STORAGE); setSearch("");
   };
 
   const q = search.trim().toLowerCase();
   const rows = inSklad.filter(r =>
     (seyf === ALL || r.seyf === seyf)
     && (polka === ALL || r.polka === polka)
-    && (type === TYPE_ALL || (type === TYPE_STONES ? r.stone : !r.stone))
     && (klass === ALL_KLASS || r.klass === klass)
     && (code === ALL_CODES || r.code === code)
     && (status.length === 0 || status.includes(r.status))
-    && (withGp || !isGPKlass(r.klass))
     && (!q || r.name.toLowerCase().includes(q) || r.nomenkl.toLowerCase().includes(q)),
   );
 
@@ -130,8 +126,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
   // Столбцы «Масса металлов в чистоте» формируются динамически: только элементы справочника «Химический состав»,
   // значение которых > 0 хотя бы у одной позиции описи (порядок — как в справочнике); где значения нет — «-»
   const metals = chemElements.filter(e => rows.some(r => metalMass(r, e.id) > 0));
-  const showMetals = type !== TYPE_STONES;
-  const hasMetalCols = showMetals && metals.length > 0;
+  const hasMetalCols = metals.length > 0;
 
   // Группы по сейфам и полкам
   const groups = Array.from(new Set(rows.map(r => `${r.seyf}|${r.polka}`)))
@@ -155,7 +150,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
   // Нумерация столбцов шаблона
   const cols = [
     "№ п/п", "Код ДМ", "Код Лиг.", "Наименование изделия, лигатуры, полуфабриката, камней и т.д.", "Класс", "Номенкл. номер", "Кол-во, шт",
-    ...(showMetals ? ["Лигатурный вес (г)"] : []),
+    "Лигатурный вес (г)",
     ...(hasMetalCols ? metals.map(m => m.name) : []),
   ];
   const fixedCols = cols.length - (hasMetalCols ? metals.length : 0);
@@ -167,7 +162,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
       <tr className={bold ? "font-bold" : "font-semibold bg-gray-50"}>
         <td colSpan={6} className={`${cell} text-right px-2`}>{label}</td>
         <td data-xls="int" className={`${cell} text-right`}>{t.qty}</td>
-        {showMetals && <td className={`${cell} text-right`}>{fmt(t.lig)}</td>}
+        <td className={`${cell} text-right`}>{fmt(t.lig)}</td>
         {hasMetalCols && metals.map(m => <td key={m.id} className={`${cell} text-right`}>{fmt(t.metals[m.id])}</td>)}
       </tr>
     );
@@ -201,17 +196,12 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
         <Field label="Склад" required><Select value={sklad} options={sklady} onChange={v => { setSklad(v); setSeyf(ALL); setPolka(ALL); }} /></Field>
         <Field label="Сейф"><Select value={seyf} options={seyfs} onChange={v => { setSeyf(v); setPolka(ALL); }} optionLabel={v => (v === ALL ? "Все сейфы" : `Сейф № ${v}`)} /></Field>
         <Field label="Полка"><Select value={polka} options={polkas} onChange={setPolka} optionLabel={v => (v === ALL ? "Все полки" : `Полка № ${v}`)} /></Field>
-        <Field label="Тип материала"><Select value={type} options={[TYPE_ALL, TYPE_METALS, TYPE_STONES]} onChange={setType} /></Field>
         <Field label="Статус позиций"><MultiSelect values={status} options={statuses} onChange={setStatus} allLabel={ALL_STATUSES} /></Field>
         <Field label="Класс материала"><KlassSelect value={klass} onChange={setKlass} allLabel={ALL_KLASS} /></Field>
         <Field label="Код материала"><MaterialCodeSelect value={code} onChange={setCode} allLabel={ALL_CODES} /></Field>
         <div className="col-span-2">
           <Field label="Наименование / Номенкл. №"><Input value={search} onChange={setSearch} placeholder="Поиск..." /></Field>
         </div>
-        <label className="flex items-center gap-2 text-sm text-gray-700 h-9 cursor-pointer">
-          <input type="checkbox" checked={withGp} onChange={e => setWithGp(e.target.checked)} className="w-4 h-4 accent-blue-600" />
-          Включать ГП
-        </label>
         <div className="flex gap-2">
           <button onClick={reset} className="flex-1 h-9 px-3 text-sm text-gray-600 border border-gray-200 rounded-lg bg-white hover:bg-gray-50">Сбросить</button>
           <Btn onClick={() => { reform(); setGenerated(true); }} disabled={!onDate}>Сформировать</Btn>
@@ -236,8 +226,11 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
               По состоянию на {dateText} <span className="border-b border-black px-4">{fmtTime(formedAt)}</span>
             </p>
             <p className="text-gray-500 mt-1">
-              {type}{klass !== ALL_KLASS ? ` · класс: ${klass}` : ""}{code !== ALL_CODES ? ` · код: ${codeLabel(code)}` : ""}
-              {status.length > 0 ? ` · ${status.length === ST_STORAGE.length && ST_STORAGE.every(s => status.includes(s)) ? "на хранении" : status.join(", ")}` : ""}
+              {[
+                klass !== ALL_KLASS ? `класс: ${klass}` : "",
+                code !== ALL_CODES ? `код: ${codeLabel(code)}` : "",
+                status.length > 0 ? (status.length === ST_STORAGE.length && ST_STORAGE.every(s => status.includes(s)) ? "на хранении" : status.join(", ")) : "",
+              ].filter(Boolean).join(" · ")}
             </p>
           </div>
 
@@ -276,7 +269,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
                             <td className={`${cell} text-left px-2 whitespace-nowrap`}>{r.klass || "-"}</td>
                             <td className={cell}>{r.nomenkl}</td>
                             <td data-xls="int" className={`${cell} text-right`}>{r.qty}</td>
-                            {showMetals && <td className={`${cell} text-right`}>{r.stone ? "-" : fmt(r.ligWeight)}</td>}
+                            <td className={`${cell} text-right`}>{r.stone ? "-" : fmt(r.ligWeight)}</td>
                             {hasMetalCols && metals.map(m => <td key={m.id} className={`${cell} text-right`}>{fmt(metalMass(r, m.id))}</td>)}
                           </tr>
                         );

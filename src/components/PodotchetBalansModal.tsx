@@ -80,8 +80,9 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
     }];
   }));
 
-  const persons = [ALL_PERSONS, ...Array.from(new Set([...spravValues("Подотчётные лица"), ...all.map(r => r.person)])).sort((a, b) => a.localeCompare(b, "ru"))];
-  const vids = [ALL_VIDS, ...Array.from(new Set(all.map(r => r.vid)))];
+  // Значения фильтров — из справочников «Подотчётные лица» и «Виды операций»
+  const persons = [ALL_PERSONS, ...spravValues("Подотчётные лица")];
+  const vids = [ALL_VIDS, ...spravValues("Виды операций")];
   const rows = all.filter(r => (person === ALL_PERSONS || r.person === person) && (vid === ALL_VIDS || r.vid === vid));
   const els = chemElements.filter(e => rows.some(r => r.chem[e.id] > 0));
   const groups = Array.from(new Set(rows.map(r => r.person))).sort((a, b) => a.localeCompare(b, "ru"))
