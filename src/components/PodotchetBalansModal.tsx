@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { useApp } from "../store/AppContext";
-import { Btn, Modal, Field, Select, useToast, Toast } from "./ui";
+import { Btn, Modal, Field, MultiSelect, useToast, Toast } from "./ui";
 import { ChemComposition, baseMetal, opVydacha, spravValues } from "../data/mock";
 import { num0 } from "../data/chem";
 import { useScreen } from "../router";
@@ -49,8 +49,14 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
   const setGenerated = (on: boolean) => screen.toggle("sformirovan", on);
   const [formedAt, reform] = useFormedAt(generated);
 
-  const [person, setPerson] = useState(ALL_PERSONS);
-  const [vid, setVid] = useState(ALL_VIDS);
+  // Значения фильтров — из справочников «Подотчётные лица» и «Виды операций»; множественный выбор, по умолчанию все
+  const persons = spravValues("Подотчётные лица");
+  const vids = spravValues("Виды операций");
+  const [person, setPerson] = useState<string[]>(persons);
+  const [vid, setVid] = useState<string[]>(vids);
+  // Выбраны все варианты — фильтр не ограничивает (в т.ч. ответственные / виды, которых нет в справочнике)
+  const isAll = (sel: string[], opts: string[]) => opts.every(o => sel.includes(o));
+  const pass = (sel: string[], opts: string[], v: string) => isAll(sel, opts) || sel.includes(v);
 
   // Масса элемента, г: по хим. составу; без состава — чистый вес основного металла кода материала
   const massOf = (code: string, net: number, chem: ChemComposition | undefined, id: string) =>
@@ -80,10 +86,7 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
     }];
   }));
 
-  // Значения фильтров — из справочников «Подотчётные лица» и «Виды операций»
-  const persons = [ALL_PERSONS, ...spravValues("Подотчётные лица")];
-  const vids = [ALL_VIDS, ...spravValues("Виды операций")];
-  const rows = all.filter(r => (person === ALL_PERSONS || r.person === person) && (vid === ALL_VIDS || r.vid === vid));
+  const rows = all.filter(r => pass(person, persons, r.person) && pass(vid, vids, r.vid));
   const els = chemElements.filter(e => rows.some(r => r.chem[e.id] > 0));
   const groups = Array.from(new Set(rows.map(r => r.person))).sort((a, b) => a.localeCompare(b, "ru"))
     .map(p => ({ person: p, rows: rows.filter(r => r.person === p) }));
@@ -123,11 +126,11 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
     >
       {/* Параметры формирования */}
       <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 mb-5 grid grid-cols-4 gap-3 items-end">
-        <Field label="Подотчётное лицо"><Select value={person} options={persons} onChange={setPerson} /></Field>
-        <Field label="Вид операции"><Select value={vid} options={vids} onChange={setVid} /></Field>
-        <button onClick={() => { setPerson(ALL_PERSONS); setVid(ALL_VIDS); }}
+        <Field label="Подотчётное лицо"><MultiSelect selectAll values={person} options={persons} onChange={setPerson} allLabel={ALL_PERSONS} /></Field>
+        <Field label="Вид операции"><MultiSelect selectAll values={vid} options={vids} onChange={setVid} allLabel={ALL_VIDS} /></Field>
+        <button onClick={() => { setPerson(persons); setVid(vids); }}
           className="h-9 px-3 text-sm text-gray-600 border border-gray-200 rounded-lg bg-white hover:bg-gray-50">Сбросить</button>
-        <Btn onClick={() => { reform(); setGenerated(true); }}>Сформировать</Btn>
+        <Btn onClick={() => { reform(); setGenerated(true); }} disabled={person.length === 0 || vid.length === 0}>Сформировать</Btn>
       </div>
 
       {!generated ? (
@@ -147,8 +150,8 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
           <div className="text-center mb-4 leading-relaxed">
             <p>по состоянию на <span className="border-b border-black px-4">{longToday()} {fmtTime(formedAt)}</span></p>
             <p>
-              Подотчётное лицо: <span className="border-b border-black px-4">{person === ALL_PERSONS ? "все" : person}</span>
-              {" "}Вид операции: <span className="border-b border-black px-4">{vid === ALL_VIDS ? "все" : vid}</span>
+              Подотчётное лицо: <span className="border-b border-black px-4">{isAll(person, persons) ? "все" : person.join(", ")}</span>
+              {" "}Вид операции: <span className="border-b border-black px-4">{isAll(vid, vids) ? "все" : vid.join(", ")}</span>
             </p>
             <p className="text-gray-500">
               Позиции в статусе «В подотчёте» по операциям движения материала «В работе» (тип «Выдача», «Выдача-Возврат»)

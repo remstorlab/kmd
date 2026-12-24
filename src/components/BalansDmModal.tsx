@@ -1,7 +1,7 @@
 import React, { useRef, useState } from "react";
 import { exportReportXlsx, useAutoExport } from "../utils/reportXlsx";
 import { useApp } from "../store/AppContext";
-import { Btn, Modal, Field, Select, useToast, Toast, parseRuDate } from "./ui";
+import { Btn, Modal, Field, Select, MultiSelect, useToast, Toast, parseRuDate } from "./ui";
 import { ChemComposition, OperPosition, SkladDoc, VydachaDocPosition, baseMetal, isStoneKlass, spravValues, opVydacha, opVozvrat, MAIN_SKLAD } from "../data/mock";
 import type { PrihodPosition } from "./DMPositionFormModal";
 import { useScreen } from "../router";
@@ -68,12 +68,13 @@ export default function BalansDmModal({ onClose, autoExport }: { onClose: () => 
   const [sklad, setSklad] = useState(MAIN_SKLAD);
   const [dateFrom, setDateFrom] = useState(defaultFrom);
   const [dateTo, setDateTo] = useState(() => isoOf(new Date()));
-  const [metal, setMetal] = useState(ALL_METALS);
+  // Драгоценные металлы — справочник «Химический состав» (признак «Отображать в ДМ»), множественный выбор, по умолчанию все
+  const [metal, setMetal] = useState<string[]>(() => allMetals.map(m => m.id));
   // Фактические массы по результатам взвешивания: «<металл>|<raw|alloy>» → г
   const [fact, setFact] = useState<Record<string, string>>({});
 
-  const selMetals = metal === ALL_METALS ? allMetals : allMetals.filter(m => m.name === metal);
-  const canGenerate = !!sklad && !!dateFrom && !!dateTo && dateFrom <= dateTo;
+  const selMetals = allMetals.filter(m => metal.includes(m.id));
+  const canGenerate = !!sklad && !!dateFrom && !!dateTo && dateFrom <= dateTo && selMetals.length > 0;
 
   // Сырьё — чистые металлы, остальное — сплавы
   const kindOf = (code: string): Kind => (/чист/i.test(materialCodes.find(c => c.code === code)?.shortName ?? "") ? "raw" : "alloy");
@@ -247,8 +248,8 @@ export default function BalansDmModal({ onClose, autoExport }: { onClose: () => 
           <label className="block text-xs font-medium text-gray-500 mb-1">Период по<span className="text-red-500 ml-0.5">*</span></label>
           <input type="date" value={dateTo} min={dateFrom || undefined} onChange={e => setDateTo(e.target.value)} className={dateCls} />
         </div>
-        <Field label="Драгоценный металл"><Select value={metal} options={[ALL_METALS, ...allMetals.map(m => m.name)]} onChange={setMetal} optionLabel={v => { const m = allMetals.find(x => x.name === v); return m ? `${m.name} (${m.shortName})` : v; }} /></Field>
-        <button onClick={() => { setSklad(MAIN_SKLAD); setDateFrom(defaultFrom); setDateTo(isoOf(new Date())); setMetal(ALL_METALS); setFact({}); }}
+        <Field label="Драгоценный металл"><MultiSelect selectAll values={metal} options={allMetals.map(m => m.id)} onChange={setMetal} allLabel={ALL_METALS} optionLabel={v => { const m = allMetals.find(x => x.id === v); return m ? `${m.name} (${m.shortName})` : v; }} /></Field>
+        <button onClick={() => { setSklad(MAIN_SKLAD); setDateFrom(defaultFrom); setDateTo(isoOf(new Date())); setMetal(allMetals.map(m => m.id)); setFact({}); }}
           className="h-9 px-3 text-sm text-gray-600 border border-gray-200 rounded-lg bg-white hover:bg-gray-50">Сбросить</button>
         <Btn onClick={() => { reform(); setGenerated(true); }} disabled={!canGenerate}>Сформировать</Btn>
       </div>

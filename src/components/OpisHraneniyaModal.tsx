@@ -1,8 +1,8 @@
 import React, { useRef, useState } from "react";
 import { exportReportXlsx, useAutoExport } from "../utils/reportXlsx";
 import { useApp } from "../store/AppContext";
-import { Btn, Modal, Field, Input, Select, MultiSelect, KlassSelect, MaterialCodeSelect, useMaterialCodeLabel, useToast, Toast } from "./ui";
-import { ChemComposition, baseMetal, isStoneKlass, spravValues, MAIN_SKLAD } from "../data/mock";
+import { Btn, Modal, Field, Input, Select, MultiSelect, useMaterialCodeLabel, useToast, Toast } from "./ui";
+import { ChemComposition, baseMetal, isStoneKlass, spravValues, initialMaterialClasses, MAIN_SKLAD } from "../data/mock";
 import { useScreen } from "../router";
 import ReportActions from "./ReportActions";
 import ReportStamp, { useFormedAt } from "./ReportStamp";
@@ -13,7 +13,8 @@ import { fmtTime } from "../utils/reportStamp";
 // масса металлов в чистоте — по справочнику «Химический состав» (признак «Отображать в ДМ»),
 // драгоценные камни — строками с количеством (без колонок массы камней).
 
-const ALL = "Все";
+const ALL_SEYFS = "Все сейфы";
+const ALL_POLKAS = "Все полки";
 const ALL_KLASS = "Все классы";
 const ALL_CODES = "Все коды";
 // По умолчанию — позиции на хранении (на складе и в резерве)
@@ -88,32 +89,43 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
 
   // ── Параметры формирования ──
   const [onDate, setOnDate] = useState(todayIso);
-  const [seyf, setSeyf] = useState(ALL);
-  const [polka, setPolka] = useState(ALL);
-  const [klass, setKlass] = useState(ALL_KLASS);
-  const [code, setCode] = useState(ALL_CODES);
+  // Значения фильтров — из справочников: сейфы и полки — «Места хранения» выбранного склада, статусы — «Статусы позиций»,
+  // классы — «Классы материалов», коды — «Коды материалов». Множественный выбор; по умолчанию выбраны все варианты
+  // (статусы — позиции на хранении). Выбраны все варианты — фильтр не ограничивает (в т.ч. позиции без места хранения).
+  const byNum = (a: string, b: string) => a.localeCompare(b, "ru", { numeric: true });
+  const seyfsOf = (sk: string) => Array.from(new Set(storageLocations.filter(l => l.sklad === sk).map(l => l.seyfNum))).sort(byNum);
+  const polkasOf = (sk: string, sel: string[]) =>
+    Array.from(new Set(storageLocations.filter(l => l.sklad === sk && sel.includes(l.seyfNum)).map(l => l.polkaNum))).sort(byNum);
+  const klassOptions = initialMaterialClasses.map(c => c.name);
+  const codeOptions = materialCodes.map(c => c.code);
+  const [seyf, setSeyf] = useState<string[]>(() => seyfsOf(MAIN_SKLAD));
+  const [polka, setPolka] = useState<string[]>(() => polkasOf(MAIN_SKLAD, seyfsOf(MAIN_SKLAD)));
+  const [klass, setKlass] = useState<string[]>(klassOptions);
+  const [code, setCode] = useState<string[]>(codeOptions);
   const [status, setStatus] = useState<string[]>(ST_STORAGE);
   const [search, setSearch] = useState("");
 
-  // Значения фильтров — из справочников: сейфы и полки — «Места хранения» выбранного склада, статусы — «Статусы позиций»
-  const byNum = (a: string, b: string) => a.localeCompare(b, "ru", { numeric: true });
-  const places = storageLocations.filter(l => l.sklad === sklad);
-  const seyfs = [ALL, ...Array.from(new Set(places.map(l => l.seyfNum))).sort(byNum)];
-  const polkas = [ALL, ...Array.from(new Set(places.filter(l => seyf === ALL || l.seyfNum === seyf).map(l => l.polkaNum))).sort(byNum)];
+  const seyfs = seyfsOf(sklad);
+  const polkas = polkasOf(sklad, seyf);
+  const changeSklad = (sk: string) => { const s = seyfsOf(sk); setSklad(sk); setSeyf(s); setPolka(polkasOf(sk, s)); };
+  const changeSeyf = (sel: string[]) => { setSeyf(sel); setPolka(polkasOf(sklad, sel)); };
+  // Выбраны все варианты списка
+  const isAll = (sel: string[], opts: string[]) => opts.every(o => sel.includes(o));
+  const pass = (sel: string[], opts: string[], v: string) => isAll(sel, opts) || sel.includes(v);
   const statuses = statusDicts.find(d => d.group === "pozicii")?.items.map(i => i.name) ?? ST_STORAGE;
 
   const reset = () => {
-    setOnDate(todayIso()); setSklad(MAIN_SKLAD); setSeyf(ALL); setPolka(ALL);
-    setKlass(ALL_KLASS); setCode(ALL_CODES); setStatus(ST_STORAGE); setSearch("");
+    setOnDate(todayIso()); changeSklad(MAIN_SKLAD);
+    setKlass(klassOptions); setCode(codeOptions); setStatus(ST_STORAGE); setSearch("");
   };
 
   const q = search.trim().toLowerCase();
   const rows = inSklad.filter(r =>
-    (seyf === ALL || r.seyf === seyf)
-    && (polka === ALL || r.polka === polka)
-    && (klass === ALL_KLASS || r.klass === klass)
-    && (code === ALL_CODES || r.code === code)
-    && (status.length === 0 || status.includes(r.status))
+    pass(seyf, seyfs, r.seyf)
+    && pass(polka, polkas, r.polka)
+    && pass(klass, klassOptions, r.klass)
+    && pass(code, codeOptions, r.code)
+    && pass(status, statuses, r.status)
     && (!q || r.name.toLowerCase().includes(q) || r.nomenkl.toLowerCase().includes(q)),
   );
 
@@ -144,8 +156,10 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
 
   const [y, mo, d] = onDate.split("-");
   const dateText = onDate ? `«${d}» ${MONTHS[Number(mo) - 1]} ${y} г.` : "«____» ____________ 20___ г.";
-  const headSeyf = seyf === ALL ? "все" : seyf;
-  const headPolka = polka === ALL ? "все" : polka;
+  const headSeyf = isAll(seyf, seyfs) ? "все" : seyf.join(", ");
+  const headPolka = isAll(polka, polkas) ? "все" : polka.join(", ");
+  // Хотя бы одно значение в каждом фильтре
+  const canGenerate = !!onDate && [seyf, polka, klass, code, status].every(s => s.length > 0);
 
   // Нумерация столбцов шаблона
   const cols = [
@@ -193,18 +207,18 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
           <label className="block text-xs font-medium text-gray-500 mb-1">По состоянию на<span className="text-red-500 ml-0.5">*</span></label>
           <input type="date" value={onDate} onChange={e => setOnDate(e.target.value)} className={dateCls} />
         </div>
-        <Field label="Склад" required><Select value={sklad} options={sklady} onChange={v => { setSklad(v); setSeyf(ALL); setPolka(ALL); }} /></Field>
-        <Field label="Сейф"><Select value={seyf} options={seyfs} onChange={v => { setSeyf(v); setPolka(ALL); }} optionLabel={v => (v === ALL ? "Все сейфы" : `Сейф № ${v}`)} /></Field>
-        <Field label="Полка"><Select value={polka} options={polkas} onChange={setPolka} optionLabel={v => (v === ALL ? "Все полки" : `Полка № ${v}`)} /></Field>
-        <Field label="Статус позиций"><MultiSelect values={status} options={statuses} onChange={setStatus} allLabel={ALL_STATUSES} /></Field>
-        <Field label="Класс материала"><KlassSelect value={klass} onChange={setKlass} allLabel={ALL_KLASS} /></Field>
-        <Field label="Код материала"><MaterialCodeSelect value={code} onChange={setCode} allLabel={ALL_CODES} /></Field>
+        <Field label="Склад" required><Select value={sklad} options={sklady} onChange={changeSklad} /></Field>
+        <Field label="Сейф"><MultiSelect selectAll values={seyf} options={seyfs} onChange={changeSeyf} allLabel={ALL_SEYFS} optionLabel={v => `Сейф № ${v}`} /></Field>
+        <Field label="Полка"><MultiSelect selectAll values={polka} options={polkas} onChange={setPolka} allLabel={ALL_POLKAS} optionLabel={v => `Полка № ${v}`} /></Field>
+        <Field label="Статус позиций"><MultiSelect selectAll values={status} options={statuses} onChange={setStatus} allLabel={ALL_STATUSES} /></Field>
+        <Field label="Класс материала"><MultiSelect selectAll values={klass} options={klassOptions} onChange={setKlass} allLabel={ALL_KLASS} /></Field>
+        <Field label="Код материала"><MultiSelect selectAll values={code} options={codeOptions} onChange={setCode} allLabel={ALL_CODES} optionLabel={codeLabel} /></Field>
         <div className="col-span-2">
           <Field label="Наименование / Номенкл. №"><Input value={search} onChange={setSearch} placeholder="Поиск..." /></Field>
         </div>
         <div className="flex gap-2">
           <button onClick={reset} className="flex-1 h-9 px-3 text-sm text-gray-600 border border-gray-200 rounded-lg bg-white hover:bg-gray-50">Сбросить</button>
-          <Btn onClick={() => { reform(); setGenerated(true); }} disabled={!onDate}>Сформировать</Btn>
+          <Btn onClick={() => { reform(); setGenerated(true); }} disabled={!canGenerate}>Сформировать</Btn>
         </div>
       </div>
 
@@ -227,9 +241,9 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
             </p>
             <p className="text-gray-500 mt-1">
               {[
-                klass !== ALL_KLASS ? `класс: ${klass}` : "",
-                code !== ALL_CODES ? `код: ${codeLabel(code)}` : "",
-                status.length > 0 ? (status.length === ST_STORAGE.length && ST_STORAGE.every(s => status.includes(s)) ? "на хранении" : status.join(", ")) : "",
+                isAll(klass, klassOptions) ? "" : `класс: ${klass.join(", ")}`,
+                isAll(code, codeOptions) ? "" : `код: ${code.map(codeLabel).join(", ")}`,
+                isAll(status, statuses) ? "все статусы" : status.length === ST_STORAGE.length && ST_STORAGE.every(s => status.includes(s)) ? "на хранении" : status.join(", "),
               ].filter(Boolean).join(" · ")}
             </p>
           </div>

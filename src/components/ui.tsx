@@ -708,7 +708,9 @@ export function Select({ value, onChange, options, disabled = false, optionLabel
 // Множественный выбор из списка по чекбоксам (фильтры реестров, напр. «Статус»).
 // Пустой выбор = «все значения» (выводится allLabel).
 // hideAll — без пункта «Все» (выбор значений, а не фильтр); allLabel тогда — подсказка при пустом выборе
-export function MultiSelect({ values, onChange, options, allLabel = "Все", disabled = false, hideAll = false, optionLabel }: { values: string[]; onChange: (v: string[]) => void; options: string[]; allLabel?: string; disabled?: boolean; hideAll?: boolean; optionLabel?: (v: string) => string }) {
+// selectAll — явный выбор (фильтры отчётов): «Все» отмечает / снимает все варианты списка, есть «Выбрать все» / «Снять все»;
+//   выбраны все варианты — выводится allLabel, ничего не выбрано — «Не выбрано»
+export function MultiSelect({ values, onChange, options, allLabel = "Все", disabled = false, hideAll = false, selectAll = false, optionLabel }: { values: string[]; onChange: (v: string[]) => void; options: string[]; allLabel?: string; disabled?: boolean; hideAll?: boolean; selectAll?: boolean; optionLabel?: (v: string) => string }) {
   const lab = (v: string) => (optionLabel ? optionLabel(v) : v);
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -736,8 +738,17 @@ export function MultiSelect({ values, onChange, options, allLabel = "Все", di
     };
   }, [open]);
 
-  const toggle = (o: string) => onChange(values.includes(o) ? values.filter(v => v !== o) : [...values, o]);
-  const label = values.length === 0 ? allLabel : values.length <= 2 ? values.map(lab).join(", ") : `Выбрано: ${values.length}`;
+  // Порядок выбранных — как в списке
+  const toggle = (o: string) => onChange(values.includes(o) ? values.filter(v => v !== o) : options.filter(x => x === o || values.includes(x)));
+  const chosen = options.filter(o => values.includes(o));
+  const allOn = selectAll && options.length > 0 && chosen.length === options.length;
+  const noneOn = selectAll && chosen.length === 0;
+  const label = selectAll
+    ? (allOn ? allLabel : noneOn ? "Не выбрано" : chosen.length <= 2 ? chosen.map(lab).join(", ") : `Выбрано: ${chosen.length} из ${options.length}`)
+    : values.length === 0 ? allLabel : values.length <= 2 ? values.map(lab).join(", ") : `Выбрано: ${values.length}`;
+  const labelCls = selectAll
+    ? (noneOn ? "text-red-500" : "text-gray-900")
+    : values.length ? "text-gray-900" : hideAll ? "text-gray-400" : "text-gray-700";
 
   return (
     <>
@@ -746,10 +757,10 @@ export function MultiSelect({ values, onChange, options, allLabel = "Все", di
         type="button"
         disabled={disabled}
         onClick={() => setOpen(o => !o)}
-        title={values.length ? values.map(lab).join(", ") : allLabel}
+        title={selectAll ? (allOn ? allLabel : noneOn ? "Не выбрано" : chosen.map(lab).join(", ")) : values.length ? values.map(lab).join(", ") : allLabel}
         className="w-full flex items-center justify-between gap-2 px-3 py-2 border border-gray-200 rounded-lg text-sm text-left focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-50 disabled:text-gray-500 bg-white"
       >
-        <span className={`truncate ${values.length ? "text-gray-900" : hideAll ? "text-gray-400" : "text-gray-700"}`}>{label}</span>
+        <span className={`truncate ${labelCls}`}>{label}</span>
         <svg className="w-4 h-4 text-gray-500 shrink-0" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clipRule="evenodd" /></svg>
       </button>
       {open && rect && createPortal(
@@ -758,7 +769,25 @@ export function MultiSelect({ values, onChange, options, allLabel = "Все", di
           style={{ position: "fixed", top: rect.bottom + 4, left: rect.left, minWidth: rect.width, zIndex: 1000 }}
           className="bg-white border border-gray-200 rounded-lg shadow-lg py-1 max-h-72 overflow-auto text-sm"
         >
-          {!hideAll && (
+          {selectAll && (
+            <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-gray-100 text-xs">
+              <button type="button" onClick={() => onChange([...options])} disabled={allOn} className="text-blue-600 hover:underline disabled:text-gray-300 disabled:no-underline">Выбрать все</button>
+              <button type="button" onClick={() => onChange([])} disabled={noneOn} className="text-blue-600 hover:underline disabled:text-gray-300 disabled:no-underline">Снять все</button>
+            </div>
+          )}
+          {selectAll && (
+            <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer border-b border-gray-100 font-medium">
+              <input
+                type="checkbox"
+                className="accent-blue-600"
+                checked={allOn}
+                ref={el => { if (el) el.indeterminate = !allOn && !noneOn; }}
+                onChange={() => onChange(allOn ? [] : [...options])}
+              />
+              <span>{allLabel}</span>
+            </label>
+          )}
+          {!hideAll && !selectAll && (
             <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer border-b border-gray-100">
               <input type="checkbox" className="accent-blue-600" checked={values.length === 0} onChange={() => onChange([])} />
               <span>{allLabel}</span>
