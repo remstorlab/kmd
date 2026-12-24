@@ -37,7 +37,6 @@ const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 const isoRu = (iso: string) => iso.split("-").reverse().join(".");
-const dateCls = "w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white";
 const num = (v: string | undefined) => {
   const n = parseFloat(String(v ?? "").replace(",", "."));
   return Number.isFinite(n) ? n : 0;
@@ -88,7 +87,8 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
   const inSklad = all.filter(r => r.sklad === sklad);
 
   // ── Параметры формирования ──
-  const [onDate, setOnDate] = useState(todayIso);
+  // «По состоянию на» — всегда текущая дата на момент открытия отчёта, не редактируется
+  const [onDate] = useState(todayIso);
   // Значения фильтров — из справочников: сейфы и полки — «Места хранения» выбранного склада, статусы — «Статусы позиций»,
   // классы — «Классы материалов», коды — «Коды материалов». Множественный выбор; по умолчанию выбраны все варианты
   // (статусы — позиции на хранении). Выбраны все варианты — фильтр не ограничивает (в т.ч. позиции без места хранения).
@@ -115,7 +115,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
   const statuses = statusDicts.find(d => d.group === "pozicii")?.items.map(i => i.name) ?? ST_STORAGE;
 
   const reset = () => {
-    setOnDate(todayIso()); changeSklad(MAIN_SKLAD);
+    changeSklad(MAIN_SKLAD);
     setKlass(klassOptions); setCode(codeOptions); setStatus(ST_STORAGE); setSearch("");
   };
 
@@ -205,7 +205,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
       <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 mb-5 grid grid-cols-6 gap-3 items-end">
         <div>
           <label className="block text-xs font-medium text-gray-500 mb-1">По состоянию на<span className="text-red-500 ml-0.5">*</span></label>
-          <input type="date" value={onDate} onChange={e => setOnDate(e.target.value)} className={dateCls} />
+          <Input value={isoRu(onDate)} disabled />
         </div>
         <Field label="Склад" required><Select value={sklad} options={sklady} onChange={changeSklad} /></Field>
         <Field label="Сейф"><MultiSelect selectAll values={seyf} options={seyfs} onChange={changeSeyf} allLabel={ALL_SEYFS} optionLabel={v => `Сейф № ${v}`} /></Field>

@@ -18,7 +18,8 @@ import { fmtTime } from "../utils/reportStamp";
 function InventarizationOpisModal({ onClose, autoExport }: { onClose: () => void; autoExport?: boolean }) {
   const { dmItems, materialCodes, chemElements } = useApp();
   const { toast, show, clear } = useToast();
-  const [onDate, setOnDate] = useState(() => new Date().toLocaleDateString("ru-RU"));
+  // «На дату» — всегда текущая дата на момент открытия отчёта, не редактируется
+  const [onDate] = useState(() => new Date().toLocaleDateString("ru-RU"));
   const [sklad, setSklad] = useState(MAIN_SKLAD);
   // Сформированная опись — …/inv-opis/sformirovana
   const screen = useScreen();
@@ -78,7 +79,7 @@ function InventarizationOpisModal({ onClose, autoExport }: { onClose: () => void
       }
     >
       <div className="grid grid-cols-3 gap-4 mb-5 items-end">
-        <Field label="На дату" required><Input value={onDate} onChange={setOnDate} placeholder="ДД.ММ.ГГГГ" /></Field>
+        <Field label="На дату" required><Input value={onDate} disabled /></Field>
         <Field label="Склад" required><Select value={sklad} options={spravValues("Склады")} onChange={setSklad} /></Field>
         <Btn onClick={() => { reform(); setGenerated(true); }}>Сформировать</Btn>
       </div>
