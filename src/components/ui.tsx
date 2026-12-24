@@ -708,7 +708,7 @@ export function Select({ value, onChange, options, disabled = false, optionLabel
 // Множественный выбор из списка по чекбоксам (фильтры реестров, напр. «Статус»).
 // Пустой выбор = «все значения» (выводится allLabel).
 // hideAll — без пункта «Все» (выбор значений, а не фильтр); allLabel тогда — подсказка при пустом выборе
-// selectAll — явный выбор (фильтры отчётов): «Все» отмечает / снимает все варианты списка, есть «Выбрать все» / «Снять все»;
+// selectAll — явный выбор (фильтры отчётов): флажок первого пункта «Все …» отмечает / снимает все варианты списка;
 //   выбраны все варианты — выводится allLabel, ничего не выбрано — «Не выбрано»
 export function MultiSelect({ values, onChange, options, allLabel = "Все", disabled = false, hideAll = false, selectAll = false, optionLabel }: { values: string[]; onChange: (v: string[]) => void; options: string[]; allLabel?: string; disabled?: boolean; hideAll?: boolean; selectAll?: boolean; optionLabel?: (v: string) => string }) {
   const lab = (v: string) => (optionLabel ? optionLabel(v) : v);
@@ -769,12 +769,6 @@ export function MultiSelect({ values, onChange, options, allLabel = "Все", di
           style={{ position: "fixed", top: rect.bottom + 4, left: rect.left, minWidth: rect.width, zIndex: 1000 }}
           className="bg-white border border-gray-200 rounded-lg shadow-lg py-1 max-h-72 overflow-auto text-sm"
         >
-          {selectAll && (
-            <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-gray-100 text-xs">
-              <button type="button" onClick={() => onChange([...options])} disabled={allOn} className="text-blue-600 hover:underline disabled:text-gray-300 disabled:no-underline">Выбрать все</button>
-              <button type="button" onClick={() => onChange([])} disabled={noneOn} className="text-blue-600 hover:underline disabled:text-gray-300 disabled:no-underline">Снять все</button>
-            </div>
-          )}
           {selectAll && (
             <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50 cursor-pointer border-b border-gray-100 font-medium">
               <input
