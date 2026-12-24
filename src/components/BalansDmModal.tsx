@@ -5,6 +5,7 @@ import { Btn, Modal, Field, Select, useToast, Toast, parseRuDate } from "./ui";
 import { ChemComposition, OperPosition, SkladDoc, VydachaDocPosition, baseMetal, isStoneKlass, spravValues, opVydacha, opVozvrat, MAIN_SKLAD } from "../data/mock";
 import type { PrihodPosition } from "./DMPositionFormModal";
 import { useScreen } from "../router";
+import ReportActions from "./ReportActions";
 
 // ── Баланс наличия и движения ДМ по СДМ ──────────────────────────────────────
 // Таблица 1: Факт / Баланс / Отклонение по сырью и сплавам для каждого металла.
@@ -227,7 +228,7 @@ export default function BalansDmModal({ onClose, autoExport }: { onClose: () => 
       onClose={onClose}
       extraWide
       footer={<>
-        {generated && <Btn variant="secondary" onClick={() => show("Баланс отправлен на печать")}>Печать</Btn>}
+        <ReportActions reportRef={reportRef} generated={generated} onDone={show} title="Баланс наличия и движения ДМ по СДМ" fileName={`Баланс наличия и движения ДМ ${sklad} ${isoToRu(dateFrom)}-${isoToRu(dateTo)}`} />
         <Btn variant="secondary" onClick={exportXlsx} disabled={!generated}>Экспорт в Excel</Btn>
         <Btn variant="secondary" onClick={onClose}>Закрыть</Btn>
       </>}

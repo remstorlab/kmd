@@ -5,6 +5,7 @@ import { ChemComposition, baseMetal, opVydacha, spravValues } from "../data/mock
 import { num0 } from "../data/chem";
 import { useScreen } from "../router";
 import { exportReportXlsx, useAutoExport } from "../utils/reportXlsx";
+import ReportActions from "./ReportActions";
 
 // ── Баланс ДМ у подотчётных лиц ──────────────────────────────────────────────
 // Позиции, выданные в подотчёт и ещё не возвращённые: операция движения материала «В работе» с типом «Выдача» или
@@ -111,6 +112,7 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
       onClose={onClose}
       extraWide
       footer={<>
+        <ReportActions reportRef={reportRef} generated={generated} onDone={show} title="Баланс ДМ у подотчётных лиц" fileName={`Баланс ДМ у подотчётных лиц на ${new Date().toLocaleDateString("ru-RU")}`} />
         <Btn variant="secondary" onClick={exportXlsx} disabled={!generated}>Экспорт в Excel</Btn>
         <Btn variant="secondary" onClick={onClose}>Закрыть</Btn>
       </>}

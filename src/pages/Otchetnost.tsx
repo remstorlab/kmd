@@ -9,6 +9,7 @@ import { useScreen } from "../router";
 import OpisHraneniyaModal from "../components/OpisHraneniyaModal";
 import BalansDmModal from "../components/BalansDmModal";
 import PodotchetBalansModal from "../components/PodotchetBalansModal";
+import ReportActions from "../components/ReportActions";
 
 // ── Инвентаризационная опись ДМ ────────────────────────────────────────────────
 
@@ -67,6 +68,7 @@ function InventarizationOpisModal({ onClose, autoExport }: { onClose: () => void
       extraWide
       footer={
         <>
+          <ReportActions reportRef={reportRef} generated={generated} onDone={show} title="Инвентаризационная опись ДМ" fileName={`Инвентаризационная опись ДМ ${sklad} на ${onDate}`} />
           <Btn variant="secondary" onClick={exportXlsx} disabled={!generated}>Экспорт в Excel</Btn>
           <Btn variant="secondary" onClick={onClose}>Закрыть</Btn>
         </>

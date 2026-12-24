@@ -4,6 +4,7 @@ import { useApp } from "../store/AppContext";
 import { Btn, Modal, Field, Input, Select, MultiSelect, KlassSelect, MaterialCodeSelect, useMaterialCodeLabel, useToast, Toast } from "./ui";
 import { ChemComposition, baseMetal, isGPKlass, isStoneKlass, spravValues, MAIN_SKLAD } from "../data/mock";
 import { useScreen } from "../router";
+import ReportActions from "./ReportActions";
 
 // ── Опись хранения драгоценных материалов (металлы и камни) ───────────────────
 // Форма по шаблону «Опись хранения драгоценных металлов»: по сейфам и полкам,
@@ -194,7 +195,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
       onClose={onClose}
       extraWide
       footer={<>
-        {generated && <Btn variant="secondary" onClick={() => show("Опись отправлена на печать")}>Печать</Btn>}
+        <ReportActions reportRef={reportRef} generated={generated} onDone={show} title="Опись хранения драгоценных материалов" fileName={`Опись хранения драгоценных материалов ${sklad} на ${isoRu(onDate)}`} />
         <Btn variant="secondary" onClick={exportXlsx} disabled={!generated}>Экспорт в Excel</Btn>
         <Btn variant="secondary" onClick={onClose}>Закрыть</Btn>
       </>}
