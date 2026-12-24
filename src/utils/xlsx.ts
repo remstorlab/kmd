@@ -32,6 +32,8 @@ export class Sheet {
   private merges: string[] = [];
   private heights = new Map<number, number>();
   cols: number[] = [];
+  // Картинка на листе (штамп отчёта): PNG, привязка к ячейке (с 0) со смещением, размер в пикселях
+  image?: { png: Uint8Array; col: number; colOffPx: number; row: number; widthPx: number; heightPx: number };
 
   constructor(public name: string) {}
 
@@ -76,7 +78,7 @@ export class Sheet {
 <sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>
 <sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rowXml}</sheetData>${merges}
 <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
-<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>
+<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>${this.image ? `<drawing r:id="rId1"/>` : ""}
 </worksheet>`;
   }
 }
@@ -128,15 +130,51 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
 
-function workbookFiles(sheet: Sheet): Record<string, string> {
+const EMU = 9525; // EMU в одном пикселе
+
+function drawingXml(img: NonNullable<Sheet["image"]>) {
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<xdr:oneCellAnchor>
+<xdr:from><xdr:col>${img.col}</xdr:col><xdr:colOff>${Math.round(img.colOffPx * EMU)}</xdr:colOff><xdr:row>${img.row}</xdr:row><xdr:rowOff>${2 * EMU}</xdr:rowOff></xdr:from>
+<xdr:ext cx="${Math.round(img.widthPx * EMU)}" cy="${Math.round(img.heightPx * EMU)}"/>
+<xdr:pic>
+<xdr:nvPicPr><xdr:cNvPr id="2" name="Штамп" descr="Сформировано"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1" noChangeArrowheads="1"/></xdr:cNvPicPr></xdr:nvPicPr>
+<xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>
+<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${Math.round(img.widthPx * EMU)}" cy="${Math.round(img.heightPx * EMU)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>
+</xdr:pic>
+<xdr:clientData fLocksWithSheet="1"/>
+</xdr:oneCellAnchor>
+</xdr:wsDr>`;
+}
+
+function imageFiles(sheet: Sheet): Record<string, string | Uint8Array> {
+  if (!sheet.image) return {};
+  return {
+    "xl/worksheets/_rels/sheet1.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>
+</Relationships>`,
+    "xl/drawings/drawing1.xml": drawingXml(sheet.image),
+    "xl/drawings/_rels/drawing1.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>
+</Relationships>`,
+    "xl/media/image1.png": sheet.image.png,
+  };
+}
+
+function workbookFiles(sheet: Sheet): Record<string, string | Uint8Array> {
   return {
     "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="xml" ContentType="application/xml"/>
+<Default Extension="png" ContentType="image/png"/>
 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
 <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheet.image ? `
+<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>` : ""}
 </Types>`,
     "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -153,6 +191,7 @@ function workbookFiles(sheet: Sheet): Record<string, string> {
 </Relationships>`,
     "xl/styles.xml": STYLES,
     "xl/worksheets/sheet1.xml": sheet.xml(),
+    ...imageFiles(sheet),
   };
 }
 
@@ -174,14 +213,14 @@ const crc32 = (d: Uint8Array) => {
 };
 
 // ZIP без сжатия (store) — контейнер .xlsx и .docx (utils/prikazPrint.ts)
-export function zip(files: Record<string, string>): Uint8Array {
+export function zip(files: Record<string, string | Uint8Array>): Uint8Array {
   const enc = new TextEncoder();
   const local: Uint8Array[] = [];
   const central: Uint8Array[] = [];
   let offset = 0;
   for (const [name, content] of Object.entries(files)) {
     const nameB = enc.encode(name);
-    const data = enc.encode(content);
+    const data = typeof content === "string" ? enc.encode(content) : content;
     const crc = crc32(data);
     const lh = new DataView(new ArrayBuffer(30));
     lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);

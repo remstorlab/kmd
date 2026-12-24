@@ -6,6 +6,8 @@ import { ChemComposition, OperPosition, SkladDoc, VydachaDocPosition, baseMetal,
 import type { PrihodPosition } from "./DMPositionFormModal";
 import { useScreen } from "../router";
 import ReportActions from "./ReportActions";
+import ReportStamp, { useFormedAt } from "./ReportStamp";
+import { fmtTime } from "../utils/reportStamp";
 
 // ── Баланс наличия и движения ДМ по СДМ ──────────────────────────────────────
 // Таблица 1: Факт / Баланс / Отклонение по сырью и сплавам для каждого металла.
@@ -50,6 +52,7 @@ export default function BalansDmModal({ onClose, autoExport }: { onClose: () => 
   const screen = useScreen();
   const generated = screen.has("sformirovan");
   const setGenerated = (on: boolean) => screen.toggle("sformirovan", on);
+  const [formedAt, reform] = useFormedAt(generated);
 
   const sklady = spravValues("Склады");
   const allMetals = chemElements.filter(e => e.showDm);
@@ -247,7 +250,7 @@ export default function BalansDmModal({ onClose, autoExport }: { onClose: () => 
         <Field label="Драгоценный металл"><Select value={metal} options={[ALL_METALS, ...allMetals.map(m => m.name)]} onChange={setMetal} /></Field>
         <button onClick={() => { setSklad(MAIN_SKLAD); setDateFrom(defaultFrom); setDateTo(isoOf(new Date())); setMetal(ALL_METALS); setFact({}); }}
           className="h-9 px-3 text-sm text-gray-600 border border-gray-200 rounded-lg bg-white hover:bg-gray-50">Сбросить</button>
-        <Btn onClick={() => setGenerated(true)} disabled={!canGenerate}>Сформировать</Btn>
+        <Btn onClick={() => { reform(); setGenerated(true); }} disabled={!canGenerate}>Сформировать</Btn>
       </div>
 
       {!generated ? (
@@ -256,12 +259,13 @@ export default function BalansDmModal({ onClose, autoExport }: { onClose: () => 
         </div>
       ) : (
         <div ref={reportRef} className="border border-gray-300 bg-white p-6 text-black text-xs">
+          <ReportStamp at={formedAt} />
           <div className="mb-5 leading-relaxed">
             <h2 className="text-center font-bold text-sm tracking-[0.4em] mb-1">БАЛАНС</h2>
             <p className="text-center text-sm">Наличия и движения драгоценных металлов</p>
             <p className="text-center text-sm">
               по кладовой № <span className="border-b border-black px-4">{sklad}</span>
-              {" "}за <span className="border-b border-black px-4">{fromRu} – {toRu}</span>
+              {" "}за <span className="border-b border-black px-4">{fromRu} – {toRu} {fmtTime(formedAt)}</span>
             </p>
           </div>
 

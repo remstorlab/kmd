@@ -6,6 +6,11 @@
 //   • поля ввода заменяются их значениями, data-xls="skip" (подсказки по работе с формой) не выводится;
 //   • широкие отчёты (более 8 колонок в таблице) выводятся в альбомной ориентации.
 
+import { findStamp } from "./reportStamp";
+
+// Ссылка на картинку штампа в документе Word (MHTML-вложение)
+const WORD_STAMP_SRC = "stamp.png";
+
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 const TEXT_PROPS = ["font-weight", "font-style", "text-align", "text-transform", "letter-spacing", "vertical-align", "white-space", "color"];
@@ -60,6 +65,15 @@ function convert(el: Element, forWord: boolean): string {
   if (h.dataset.xls === "skip") return "";
   const cs = getComputedStyle(h);
   if (cs.display === "none") return "";
+
+  // Штамп «Сформировано …» — картинка справа вверху листа
+  if (h.dataset.xls === "stamp") {
+    const img = h.querySelector("img");
+    if (!img) return "";
+    const w = img.getAttribute("width"), hh = img.getAttribute("height");
+    const src = forWord ? WORD_STAMP_SRC : img.src;
+    return `<p style="text-align:right;margin:0 0 6px 0"><img src="${src}" width="${w}" height="${hh}" alt="Сформировано"></p>`;
+  }
   const tag = h.tagName.toLowerCase();
 
   if (tag === "input" || tag === "textarea" || tag === "select") {
@@ -169,7 +183,14 @@ thead{display:table-header-group}
   }, 100);
 }
 
-// ── Экспорт в Word (.doc, HTML-формат Word) ──────────────────────────────────
+// UTF-8 → base64 строками по 76 символов (MIME)
+const b64 = (bytes: Uint8Array) => {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/.{76}/g, "$&\r\n");
+};
+
+// ── Экспорт в Word (.doc: веб-архив MHTML — HTML-формат Word с вложенной картинкой штампа) ──
 export function exportReportDoc(root: HTMLElement | null, fileName: string) {
   if (!root) return;
   const landscape = isLandscape(root);
@@ -181,7 +202,18 @@ export function exportReportDoc(root: HTMLElement | null, fileName: string) {
 @page Section1{size:${size};mso-page-orientation:${landscape ? "landscape" : "portrait"};margin:34pt 34pt 34pt 34pt}
 div.Section1{page:Section1}
 </style></head><body><div class="Section1">${reportBody(root, true)}</div></body></html>`;
-  const blob = new Blob(["\ufeff", html], { type: "application/msword" });
+  const stamp = findStamp(root);
+  const B = "----=_NextPart_KMD_REPORT";
+  const BASE = "file:///C:/kmd-report/";
+  let mht = `MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="${B}"; type="text/html"\r\n\r\n`
+    + `--${B}\r\nContent-Type: text/html; charset="utf-8"\r\nContent-Transfer-Encoding: base64\r\nContent-Location: ${BASE}report.htm\r\n\r\n`
+    + b64(new TextEncoder().encode(html)) + "\r\n";
+  if (stamp) {
+    mht += `--${B}\r\nContent-Type: image/png\r\nContent-Transfer-Encoding: base64\r\nContent-Location: ${BASE}${WORD_STAMP_SRC}\r\n\r\n`
+      + stamp.src.split(",")[1].replace(/.{76}/g, "$&\r\n") + "\r\n";
+  }
+  mht += `--${B}--\r\n`;
+  const blob = new Blob([mht], { type: "application/msword" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

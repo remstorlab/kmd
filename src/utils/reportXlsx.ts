@@ -5,9 +5,11 @@
 //     числа вида «1 234,56» / «−0,25» — числовые ячейки (# ##0,00), целые в ячейках с data-xls="int" — числа;
 //     строки tr.font-semibold / tr.font-bold — итоговые (жирные); значения полей ввода берутся из value;
 //   • data-xls="sign" — строка подписей: каждый дочерний элемент — отдельная ячейка, «(подпись)» → «________ (подпись)»;
-//   • data-xls="skip" — элемент не выгружается (подсказки по работе с формой).
+//   • data-xls="skip" — элемент не выгружается (подсказки по работе с формой);
+//   • data-xls="stamp" — штамп «Сформировано …»: картинкой справа вверху листа (строка 1).
 import { useEffect, useRef } from "react";
 import { Sheet, S, downloadXlsx } from "./xlsx";
+import { findStamp, pngBytes } from "./reportStamp";
 
 const NUM_RE = /^[−+-]?\d[\d\s ]*,\d+$/;
 const INT_RE = /^[−-]?\d+$/;
@@ -25,7 +27,9 @@ export function exportReportXlsx(root: HTMLElement | null, sheetName: string, fi
   const width = Math.max(1, ...Array.from(root.querySelectorAll("table")).map(t =>
     Math.max(0, ...Array.from(t.rows).map(r => Array.from(r.cells).reduce((n, c) => n + c.colSpan, 0)))));
   const colLen: number[] = Array(width + 1).fill(0);
+  const stamp = findStamp(root);
   let r = 1;
+  if (stamp) { sh.height(1, Math.ceil(stamp.height * 0.75) + 4); r = 2; }
 
   const textRow = (el: Element) => {
     const cls = el.className?.toString() ?? "";
@@ -81,7 +85,7 @@ export function exportReportXlsx(root: HTMLElement | null, sheetName: string, fi
 
   const walk = (el: Element) => {
     const x = (el as HTMLElement).dataset?.xls;
-    if (x === "skip") return;
+    if (x === "skip" || x === "stamp") return;
     if (x === "sign") { signRow(el); return; }
     if (el.tagName === "TABLE") { table(el as HTMLTableElement); return; }
     if (["P", "H1", "H2", "H3"].includes(el.tagName)) { textRow(el); return; }
@@ -90,6 +94,14 @@ export function exportReportXlsx(root: HTMLElement | null, sheetName: string, fi
   walk(root);
 
   sh.cols = colLen.slice(1).map(n => Math.min(60, Math.max(8, Math.round(n * 1.1) + 2)));
+
+  // Штамп — к правому краю последней колонки листа
+  if (stamp) {
+    const colPx = (i: number) => Math.trunc((sh.cols[i] ?? 8.43) * 7 + 5);
+    let c = sh.cols.length - 1, acc = colPx(c);
+    while (acc < stamp.width && c > 0) { c -= 1; acc += colPx(c); }
+    sh.image = { png: pngBytes(stamp.src), col: c, colOffPx: Math.max(0, acc - stamp.width), row: 0, widthPx: stamp.width, heightPx: stamp.height };
+  }
   downloadXlsx(sh, fileName);
 }
 

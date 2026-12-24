@@ -10,6 +10,8 @@ import OpisHraneniyaModal from "../components/OpisHraneniyaModal";
 import BalansDmModal from "../components/BalansDmModal";
 import PodotchetBalansModal from "../components/PodotchetBalansModal";
 import ReportActions from "../components/ReportActions";
+import ReportStamp, { useFormedAt } from "../components/ReportStamp";
+import { fmtTime } from "../utils/reportStamp";
 
 // ── Инвентаризационная опись ДМ ────────────────────────────────────────────────
 
@@ -22,6 +24,7 @@ function InventarizationOpisModal({ onClose, autoExport }: { onClose: () => void
   const screen = useScreen();
   const generated = screen.has("sformirovana");
   const setGenerated = (on: boolean) => screen.toggle("sformirovana", on);
+  const [formedAt, reform] = useFormedAt(generated);
 
   // Фактическое наличие на выбранном складе: позиции ДМ (без ГП и камней), физически находящиеся на складе
   // («На складе» и «Резерв»; выданные в подотчёт и закрытые — не числятся)
@@ -77,7 +80,7 @@ function InventarizationOpisModal({ onClose, autoExport }: { onClose: () => void
       <div className="grid grid-cols-3 gap-4 mb-5 items-end">
         <Field label="На дату" required><Input value={onDate} onChange={setOnDate} placeholder="ДД.ММ.ГГГГ" /></Field>
         <Field label="Склад" required><Select value={sklad} options={spravValues("Склады")} onChange={setSklad} /></Field>
-        <Btn onClick={() => setGenerated(true)}>Сформировать</Btn>
+        <Btn onClick={() => { reform(); setGenerated(true); }}>Сформировать</Btn>
       </div>
 
       {!generated ? (
@@ -86,6 +89,7 @@ function InventarizationOpisModal({ onClose, autoExport }: { onClose: () => void
         </div>
       ) : (
         <div ref={reportRef} className="border border-gray-300 bg-white p-6 text-black text-xs">
+          <ReportStamp at={formedAt} />
           <div className="text-center leading-snug mb-4">
             <p className="font-bold uppercase">Республиканское государственное предприятие</p>
             <p className="font-bold uppercase">Казахстанский монетный двор</p>
@@ -97,7 +101,7 @@ function InventarizationOpisModal({ onClose, autoExport }: { onClose: () => void
           <div className="text-center mb-4 leading-relaxed">
             <p>Драгоценных металлов и изделий из них,</p>
             <p>находящихся в <span className="border-b border-black px-6">{sklad}</span></p>
-            <p>по состоянию на <span className="border-b border-black px-6">{onDate}</span></p>
+            <p>по состоянию на <span className="border-b border-black px-6">{onDate} {fmtTime(formedAt)}</span></p>
           </div>
 
           <h3 className="text-center font-bold tracking-widest mb-3">Р А С П И С К А</h3>

@@ -6,6 +6,8 @@ import { num0 } from "../data/chem";
 import { useScreen } from "../router";
 import { exportReportXlsx, useAutoExport } from "../utils/reportXlsx";
 import ReportActions from "./ReportActions";
+import ReportStamp, { useFormedAt } from "./ReportStamp";
+import { fmtTime } from "../utils/reportStamp";
 
 // ── Баланс ДМ у подотчётных лиц ──────────────────────────────────────────────
 // Позиции, выданные в подотчёт и ещё не возвращённые: операция движения материала «В работе» с типом «Выдача» или
@@ -45,6 +47,7 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
   const screen = useScreen();
   const generated = screen.has("sformirovan");
   const setGenerated = (on: boolean) => screen.toggle("sformirovan", on);
+  const [formedAt, reform] = useFormedAt(generated);
 
   const [person, setPerson] = useState(ALL_PERSONS);
   const [vid, setVid] = useState(ALL_VIDS);
@@ -123,7 +126,7 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
         <Field label="Вид операции"><Select value={vid} options={vids} onChange={setVid} /></Field>
         <button onClick={() => { setPerson(ALL_PERSONS); setVid(ALL_VIDS); }}
           className="h-9 px-3 text-sm text-gray-600 border border-gray-200 rounded-lg bg-white hover:bg-gray-50">Сбросить</button>
-        <Btn onClick={() => setGenerated(true)}>Сформировать</Btn>
+        <Btn onClick={() => { reform(); setGenerated(true); }}>Сформировать</Btn>
       </div>
 
       {!generated ? (
@@ -132,6 +135,7 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
         </div>
       ) : (
         <div ref={reportRef} className="border border-gray-300 bg-white p-6 text-black text-xs">
+          <ReportStamp at={formedAt} />
           {/* Шапка */}
           <div className="text-center leading-snug mb-4">
             <p className="font-bold uppercase">Республиканское государственное предприятие</p>
@@ -140,7 +144,7 @@ export default function PodotchetBalansModal({ onClose, autoExport }: { onClose:
           </div>
           <h2 className="text-center font-bold text-sm tracking-wide mb-1 uppercase">Баланс драгоценных металлов у подотчётных лиц</h2>
           <div className="text-center mb-4 leading-relaxed">
-            <p>по состоянию на <span className="border-b border-black px-4">{longToday()}</span></p>
+            <p>по состоянию на <span className="border-b border-black px-4">{longToday()} {fmtTime(formedAt)}</span></p>
             <p>
               Подотчётное лицо: <span className="border-b border-black px-4">{person === ALL_PERSONS ? "все" : person}</span>
               {" "}Вид операции: <span className="border-b border-black px-4">{vid === ALL_VIDS ? "все" : vid}</span>

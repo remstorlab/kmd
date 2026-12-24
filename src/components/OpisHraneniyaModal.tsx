@@ -5,6 +5,8 @@ import { Btn, Modal, Field, Input, Select, MultiSelect, KlassSelect, MaterialCod
 import { ChemComposition, baseMetal, isGPKlass, isStoneKlass, spravValues, MAIN_SKLAD } from "../data/mock";
 import { useScreen } from "../router";
 import ReportActions from "./ReportActions";
+import ReportStamp, { useFormedAt } from "./ReportStamp";
+import { fmtTime } from "../utils/reportStamp";
 
 // ── Опись хранения драгоценных материалов (металлы и камни) ───────────────────
 // Форма по шаблону «Опись хранения драгоценных металлов»: по сейфам и полкам,
@@ -37,7 +39,6 @@ const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 const isoRu = (iso: string) => iso.split("-").reverse().join(".");
-const nowHour = () => String(new Date().getHours()).padStart(2, "0");
 const dateCls = "w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white";
 const num = (v: string | undefined) => {
   const n = parseFloat(String(v ?? "").replace(",", "."));
@@ -80,6 +81,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
   const screen = useScreen();
   const generated = screen.has("sformirovana");
   const setGenerated = (on: boolean) => screen.toggle("sformirovana", on);
+  const [formedAt, reform] = useFormedAt(generated);
 
   // Все позиции учёта: склад ДМ и склад ГП
   const all: OpisRow[] = [
@@ -98,7 +100,6 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
 
   // ── Параметры формирования ──
   const [onDate, setOnDate] = useState(todayIso);
-  const [onHour, setOnHour] = useState(nowHour);
   const [seyf, setSeyf] = useState(ALL);
   const [polka, setPolka] = useState(ALL);
   const [type, setType] = useState(TYPE_ALL);
@@ -113,7 +114,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
   const statuses = Array.from(new Set([...ST_STORAGE, ...all.map(r => r.status)]));
 
   const reset = () => {
-    setOnDate(todayIso()); setOnHour(nowHour()); setSklad(MAIN_SKLAD); setSeyf(ALL); setPolka(ALL); setType(TYPE_ALL);
+    setOnDate(todayIso()); setSklad(MAIN_SKLAD); setSeyf(ALL); setPolka(ALL); setType(TYPE_ALL);
     setKlass(ALL_KLASS); setCode(ALL_CODES); setStatus(ST_STORAGE); setWithGp(true); setSearch("");
   };
 
@@ -206,7 +207,6 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
           <label className="block text-xs font-medium text-gray-500 mb-1">По состоянию на<span className="text-red-500 ml-0.5">*</span></label>
           <input type="date" value={onDate} onChange={e => setOnDate(e.target.value)} className={dateCls} />
         </div>
-        <Field label="Час" required><Select value={onHour} options={Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"))} onChange={setOnHour} /></Field>
         <Field label="Склад" required><Select value={sklad} options={sklady} onChange={v => { setSklad(v); setSeyf(ALL); setPolka(ALL); }} /></Field>
         <Field label="Сейф"><Select value={seyf} options={seyfs} onChange={v => { setSeyf(v); setPolka(ALL); }} optionLabel={v => (v === ALL ? "Все сейфы" : `Сейф № ${v}`)} /></Field>
         <Field label="Полка"><Select value={polka} options={polkas} onChange={setPolka} optionLabel={v => (v === ALL ? "Все полки" : `Полка № ${v}`)} /></Field>
@@ -223,7 +223,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
         </label>
         <div className="flex gap-2">
           <button onClick={reset} className="flex-1 h-9 px-3 text-sm text-gray-600 border border-gray-200 rounded-lg bg-white hover:bg-gray-50">Сбросить</button>
-          <Btn onClick={() => setGenerated(true)} disabled={!onDate}>Сформировать</Btn>
+          <Btn onClick={() => { reform(); setGenerated(true); }} disabled={!onDate}>Сформировать</Btn>
         </div>
       </div>
 
@@ -233,6 +233,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
         </div>
       ) : (
         <div ref={reportRef} className="border border-gray-300 bg-white p-6 text-black text-xs">
+          <ReportStamp at={formedAt} />
           <div className="text-center leading-relaxed mb-4">
             <p className="text-sm">
               <span className="font-bold uppercase">Опись хранения драгоценных материалов</span>
@@ -241,7 +242,7 @@ export default function OpisHraneniyaModal({ onClose, autoExport }: { onClose: (
               {" "}полка № <span className="border-b border-black px-4">{headPolka}</span>
             </p>
             <p className="text-sm">
-              По состоянию на <span className="border-b border-black px-4">{onHour}</span> час. {dateText}
+              По состоянию на {dateText} <span className="border-b border-black px-4">{fmtTime(formedAt)}</span>
             </p>
             <p className="text-gray-500 mt-1">
               {type}{klass !== ALL_KLASS ? ` · класс: ${klass}` : ""}{code !== ALL_CODES ? ` · код: ${codeLabel(code)}` : ""}
